@@ -1,7 +1,11 @@
-from transformers import AutoTokenizer
+from transformers import AutoTokenizer, PreTrainedTokenizer
+from typing import Dict, Any, Optional
 import os
 
-def get_tokenizer(model_name="distilbert-base-uncased", save_path=None):
+def get_tokenizer(
+    model_name: str = "distilbert-base-uncased", 
+    save_path: Optional[str] = None
+) -> PreTrainedTokenizer:
     """
     Loads and returns a pre-trained tokenizer.
     If save_path is provided and the tokenizer files exist, it loads from there.
@@ -18,7 +22,12 @@ def get_tokenizer(model_name="distilbert-base-uncased", save_path=None):
             tokenizer.save_pretrained(save_path)
         return tokenizer
 
-def prepare_squad_features(examples, tokenizer_path, max_length=512, stride=128):
+def prepare_squad_features(
+    examples: Dict[str, Any], 
+    tokenizer_path: str, 
+    max_length: int = 512, 
+    stride: int = 128
+) -> Dict[str, Any]:
     """
     Tokenizes SQuAD question and context, and aligns labels (start_positions, end_positions).
     This function is designed to be used with datasets.map() and multiprocessing.
@@ -90,11 +99,13 @@ def prepare_squad_features(examples, tokenizer_path, max_length=512, stride=128)
 
     return tokenized_examples
 
-def check_tokenization():
-    '''
+def check_tokenization() -> None:
+    """
     This function is used to check the tokenization process for SQuAD examples.
-    It will print the original question, context, and answer, along with the tokenized features
-    '''
+    It will print the original question, context, and answer, along with the tokenized features.
+    
+    Note: This is a utility function for debugging and should not be called in production.
+    """
     from datasets import load_dataset
 
     # Load SQuAD dataset

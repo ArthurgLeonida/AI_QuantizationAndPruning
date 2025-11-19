@@ -1,9 +1,11 @@
 import os
 from functools import partial
+from typing import Tuple
 from datasets import load_dataset, load_from_disk, DatasetDict, Dataset 
+from transformers import PreTrainedTokenizer
 from src.tokenizer_utils import get_tokenizer, prepare_squad_features 
 
-def load_squad_dataset_dict(version="squad"):
+def load_squad_dataset_dict(version: str = "squad") -> DatasetDict:
     """
     Loads the SQuAD dataset (or squad_v2) as a DatasetDict.
 
@@ -20,21 +22,27 @@ def get_subsetted_datasets(
     tokenized_datasets_with_labels: DatasetDict,
     original_eval_examples: Dataset,
     subset_size: int
-) -> tuple[Dataset, Dataset, Dataset]: # Returns tuple of (train_ds, eval_ds, original_eval_ds)
+) -> Tuple[Dataset, Dataset, Dataset]:
     """
     Applies subsetting logic to the tokenized training/validation datasets and
     the original evaluation examples.
 
     Args:
-        tokenized_datasets_with_labels (DatasetDict): The full tokenized dataset (with "train" and "validation" splits).
-        original_eval_examples (Dataset): The full original evaluation dataset.
-        subset_size (int): The desired size for the training subset.
-                            If <= 0 or too large, the full dataset is used.
+        tokenized_datasets_with_labels: The full tokenized dataset (with "train" and "validation" splits).
+        original_eval_examples: The full original evaluation dataset.
+        subset_size: The desired size for the training subset.
+                     If <= 0 or too large, the full dataset is used.
 
     Returns:
-        tuple: (train_dataset_for_trainer, eval_dataset_for_trainer, original_eval_examples_for_metrics)
-               where each element is a datasets.Dataset object, potentially subsetted.
+        A tuple of (train_dataset, eval_dataset, original_eval_examples),
+        where each element is a Dataset object, potentially subsetted.
+        
+    Raises:
+        ValueError: If tokenized_datasets_with_labels doesn't contain required splits.
     """
+    if "train" not in tokenized_datasets_with_labels or "validation" not in tokenized_datasets_with_labels:
+        raise ValueError("tokenized_datasets_with_labels must contain 'train' and 'validation' splits")
+    
     train_dataset_for_trainer = tokenized_datasets_with_labels["train"]
     eval_dataset_for_trainer = tokenized_datasets_with_labels["validation"]
     original_eval_examples_for_metrics = original_eval_examples
@@ -68,22 +76,31 @@ def load_and_prepare_data(
     max_sequence_length: int,
     overlapping_stride: int,
     num_processes_for_map: int
-) -> tuple[DatasetDict, Dataset, any, DatasetDict]:
+) -> Tuple[DatasetDict, Dataset, PreTrainedTokenizer, DatasetDict]:
     """
     Consolidates loading of original SQuAD dataset, tokenizer, and tokenized dataset preparation/saving.
 
     Args:
-        model_name (str): Name of the pre-trained model for tokenizer.
-        tokenizer_save_path (str): Path to save/load tokenizer.
-        tokenized_dataset_save_path (str): Path to save/load tokenized dataset.
-        max_sequence_length (int): Max sequence length for tokenization.
-        overlapping_stride (int): Stride for overflowing tokens.
-        num_processes_for_map (int): Number of processes for datasets.map().
+        model_name: Name of the pre-trained model for tokenizer.
+        tokenizer_save_path: Path to save/load tokenizer.
+        tokenized_dataset_save_path: Path to save/load tokenized dataset.
+        max_sequence_length: Max sequence length for tokenization.
+        overlapping_stride: Stride for overflowing tokens.
+        num_processes_for_map: Number of processes for datasets.map().
 
     Returns:
-        tuple: (original_squad_dataset_dict, original_eval_examples, parent_tokenizer, tokenized_datasets_with_labels)
+        A tuple of (original_squad_dataset, original_eval_examples, tokenizer, tokenized_datasets).
+        
+    Raises:
+        ValueError: If max_sequence_length or overlapping_stride are invalid.
     """
-
+    if max_sequence_length <= 0:
+        raise ValueError(f"max_sequence_length must be positive, got {max_sequence_length}")
+    if overlapping_stride < 0:
+        raise ValueError(f"overlapping_stride must be non-negative, got {overlapping_stride}")
+    if overlapping_stride >= max_sequence_length:
+        raise ValueError(f"overlapping_stride ({overlapping_stride}) must be less than max_sequence_length ({max_sequence_length})")
+    
     # --- Load Original SQuAD v2 Dataset ---
     print("\nLoading original SQuAD dataset for evaluation examples...")
     original_squad_dataset_dict = load_squad_dataset_dict(version="squad_v2")

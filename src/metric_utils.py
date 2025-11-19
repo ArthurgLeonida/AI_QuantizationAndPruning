@@ -1,15 +1,30 @@
 from evaluate import load
+from typing import Dict, Any, NamedTuple
+from datasets import Dataset
+from transformers import PreTrainedTokenizer
 import collections
 import numpy as np
-from tqdm.auto import tqdm # For progress bar during post-processing
+from tqdm.auto import tqdm  # For progress bar during post-processing
 
 squad_metric = load("squad_v2")
 
+
+class PredictionOutput(NamedTuple):
+    """Container for model predictions."""
+    predictions: tuple
+    label_ids: Any
+    metrics: Dict[str, Any] = None
+
+
 def postprocess_qa_predictions(
-    examples, features, predictions, tokenizer, 
-    n_best_size=20, max_answer_length=30, 
-    no_answer_threshold=0.0
-):
+    examples: Dataset, 
+    features: Dataset, 
+    predictions: tuple, 
+    tokenizer: PreTrainedTokenizer, 
+    n_best_size: int = 20, 
+    max_answer_length: int = 30, 
+    no_answer_threshold: float = 0.0
+) -> Dict[str, Any]:
     """ Post-processes the raw predictions from a model to match the SQuAD format.  
     Args:
         examples (list): Original SQuAD examples.
@@ -26,6 +41,7 @@ def postprocess_qa_predictions(
 
     example_id_to_index = {k: i for i, k in enumerate(examples["id"])}
     features_per_example = collections.defaultdict(list)
+    
     for i, feature in enumerate(features):
         features_per_example[example_id_to_index[feature["example_id"]]].append(i)
 
@@ -136,7 +152,14 @@ def postprocess_qa_predictions(
     print("--- SQuAD Post-processing Complete ---")
     return squad_metric.compute(predictions=formatted_predictions, references=references)
 
-def compute_squad_metrics(p, *, original_examples, tokenized_features, tokenizer, no_answer_threshold=0.0):
+def compute_squad_metrics(
+    p: PredictionOutput, 
+    *, 
+    original_examples: Dataset, 
+    tokenized_features: Dataset, 
+    tokenizer: PreTrainedTokenizer, 
+    no_answer_threshold: float = 0.0
+) -> Dict[str, Any]:
     results = postprocess_qa_predictions(
         examples=original_examples,
         features=tokenized_features,

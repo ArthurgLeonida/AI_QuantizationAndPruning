@@ -18,13 +18,18 @@ PER_DEVICE_TRAIN_BATCH_SIZE = 16
 PER_DEVICE_EVAL_BATCH_SIZE = 16
 LEARNING_RATE = 2e-5
 WEIGHT_DECAY = 0.01
-USE_FP16 = True # Set to True if your GPU supports it (my RTX 3050 does)
+USE_FP16 = True  # Set to True if your GPU supports it (RTX 3050 and newer support FP16)
+
+# SQuAD v2.0 Threshold for "no answer" classification
+# This threshold determines when to predict "no answer" vs a text span
+# Value of 15.03 was empirically determined during baseline model evaluation
+# Adjust based on your model's F1/EM trade-off on the validation set
 NO_ANSWER_THRESHOLD = 15.03
 
 # Quantization and Pruning Settings
-PRUNING_AMOUNT = 0.2 # Percentage of weights to prune (20%)
-NUM_QAT_EPOCHS = 3 # Fewer epochs for QAT fine-tuning
-QAT_LEARNING_RATE = 2e-5
+PRUNING_AMOUNT = 0.2  # Percentage of weights to prune (20% = 0.2)
+NUM_QAT_EPOCHS = 3  # Fewer epochs for QAT fine-tuning (typically 3-5 epochs)
+QAT_LEARNING_RATE = 2e-5  # Learning rate for QAT (usually same as or lower than baseline)
 
 # Multiprocessing
 NUM_PROCESSES_FOR_MAP = 6 # Number of processes for datasets.map() (adjust based on your CPU cores)

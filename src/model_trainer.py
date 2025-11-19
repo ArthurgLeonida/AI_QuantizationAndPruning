@@ -1,14 +1,21 @@
 import os
-from transformers import AutoModelForQuestionAnswering, TrainingArguments, Trainer
+from typing import Callable, Optional
+from datasets import Dataset
+from transformers import (
+    AutoModelForQuestionAnswering,
+    TrainingArguments,
+    Trainer,
+    PreTrainedTokenizer,
+)
 from functools import partial 
 
 def train_qa_model(
     model_name: str,
-    train_dataset,
-    eval_dataset,
-    original_eval_examples,
-    tokenizer,
-    compute_metrics_fn,
+    train_dataset: Dataset,
+    eval_dataset: Dataset,
+    original_eval_examples: Dataset,
+    tokenizer: PreTrainedTokenizer,
+    compute_metrics_fn: Callable,
     output_dir: str = "./results",
     num_train_epochs: int = 3,
     per_device_train_batch_size: int = 16,
@@ -19,7 +26,7 @@ def train_qa_model(
     save_path: str = "./fine_tuned_baseline_model",
     max_train_steps: int = -1,
     no_answer_threshold: float = 0.0,
-):
+) -> None:
     """
     Loads, fine-times, and evaluates a Question Answering Transformer model.
 

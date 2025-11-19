@@ -6,7 +6,7 @@ import torch
 from src.model_trainer import train_qa_model 
 from src.metric_utils import compute_squad_metrics 
 from src.model_evaluator import evaluate_fine_tuned_model 
-from src.model_optmizer import quantize_PTQ_model, quantize_QAT_model, measure_model_size, benchmark_inference_speed, prune_PTUP_model, calculate_sparsity
+from src.model_optimizer import quantize_PTQ_model, quantize_QAT_model, measure_model_size, benchmark_inference_speed, prune_PTUP_model, calculate_sparsity
 from src.data_loader import get_subsetted_datasets, load_and_prepare_data
 # Import configuration from config.py
 from config import (
@@ -229,34 +229,8 @@ if __name__ == '__main__':
         qat_model_file_size_mb = os.path.getsize(os.path.join(QUANTIZED_QAT_MODEL_SAVE_PATH, "quantized_model.pth")) / (1024 * 1024)
         print(f"Model size at '{QUANTIZED_QAT_MODEL_SAVE_PATH}' (quantized_model.pth): {qat_model_file_size_mb:.2f} MB")
 
-    '''
-    # Not working -> Why? -> Because the underlying PyTorch kernels for static quantization aren't fully supported on my specific CPU backend
-    # How to fix? -> Hugging Face Optimum library for QAT, followed by ONNX export for inference
-
-        print("\n--- Benchmarking QAT Model Inference Speed ---")
-        qat_cpu_samples_per_sec = benchmark_inference_speed(
-            model_path=QUANTIZED_QAT_MODEL_SAVE_PATH,
-            tokenizer_path=QUANTIZED_QAT_MODEL_SAVE_PATH,
-            is_quantized=True, # It's a quantized model
-            device_str="cpu", # QAT models typically run on CPU for inference
-            batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
-            sequence_length=MAX_SEQUENCE_LENGTH
-        )
-        print(f"QAT (INT8) Samples/Sec (CPU): {qat_cpu_samples_per_sec:.2f}")
-        
-        print("\n--- QAT Model Evaluation ---")
-        evaluate_fine_tuned_model(
-            model_path=QUANTIZED_QAT_MODEL_SAVE_PATH,
-            tokenizer_path=QUANTIZED_QAT_MODEL_SAVE_PATH,
-            eval_dataset=eval_dataset_for_trainer,
-            original_eval_examples=original_eval_examples_for_metrics,
-            compute_metrics_fn=bound_compute_metrics_for_trainer,
-            per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
-            fp16=False, # INT8 quantized models typically run on CPU, not FP16
-            is_quantized=True,
-            output_dir=os.path.join(TRAINER_OUTPUT_DIR, "quantized_qat_eval_results"), # Separate dir
-            no_answer_threshold=NO_ANSWER_THRESHOLD
-        )
+    # NOTE: QAT evaluation is currently disabled due to PyTorch kernel limitations for static quantization
+    # on some CPU backends. To enable QAT evaluation, consider using Hugging Face Optimum library
+    # with ONNX export for inference.
     
     print("\n--- Quantization-Aware Training Complete ---")
-    '''

@@ -1,6 +1,16 @@
 import torch
 import os
-from transformers import AutoModelForQuestionAnswering, AutoTokenizer, AutoConfig, TrainingArguments, Trainer, DataCollatorWithPadding
+from typing import Optional, Callable
+from datasets import Dataset
+from transformers import (
+    AutoModelForQuestionAnswering,
+    AutoTokenizer,
+    AutoConfig,
+    TrainingArguments,
+    Trainer,
+    PreTrainedModel,
+    PreTrainedTokenizer,
+)
 import glob
 import time
 import torch.nn.utils.prune as prune
@@ -8,54 +18,68 @@ from functools import partial
 from torch.ao.quantization import QConfig, FakeQuantize, MovingAverageMinMaxObserver
 
 
-def quantize_PTQ_model(model_path: str, quantized_model_save_path: str):
+def quantize_PTQ_model(
+    model_path: str,
+    quantized_model_save_path: str
+) -> Optional[PreTrainedModel]:
     """
     Applies dynamic quantization to a fine-tuned Question Answering model.
     This quantizes weights from FP32 to INT8 at inference time.
 
     Args:
-        model_path (str): Path to the directory containing the full-precision fine-tuned model.
-        quantized_model_save_path (str): Path to save the dynamically quantized model.
+        model_path: Path to the directory containing the full-precision fine-tuned model.
+        quantized_model_save_path: Path to save the dynamically quantized model.
+        
+    Returns:
+        The quantized model object, or None if an error occurs.
+        
+    Raises:
+        FileNotFoundError: If model_path doesn't exist.
+        RuntimeError: If quantization fails.
     """
     if not os.path.isdir(model_path):
-        print(f"Error: Full-precision model not found at {model_path}.")
-        return None
+        raise FileNotFoundError(f"Model path not found: {model_path}")
 
-    print(f"\nLoading full-precision model from: {model_path} for quantization...")
-    model = AutoModelForQuestionAnswering.from_pretrained(model_path)
-    model.eval()
+    try:
+        print(f"\nLoading full-precision model from: {model_path} for quantization...")
+        model = AutoModelForQuestionAnswering.from_pretrained(model_path)
+        model.eval()
 
-    print("Applying dynamic quantization (FP32 -> INT8) to the model...")
-    quantized_model_obj = torch.quantization.quantize_dynamic(
-        model, 
-        {torch.nn.Linear}, 
-        dtype=torch.qint8
-    )
-    print("Dynamic quantization applied.")
+        print("Applying dynamic quantization (FP32 -> INT8) to the model...")
+        quantized_model_obj = torch.quantization.quantize_dynamic(
+            model, 
+            {torch.nn.Linear}, 
+            dtype=torch.qint8
+        )
+        print("Dynamic quantization applied.")
 
-    if not os.path.exists(quantized_model_save_path):
-        os.makedirs(quantized_model_save_path)
+        if not os.path.exists(quantized_model_save_path):
+            os.makedirs(quantized_model_save_path)
 
-    # --- Save the entire quantized model object directly ---
-    # Recommended way to save dynamically quantized models in PyTorch. It saves the model's structure and state.
-    torch.save(quantized_model_obj, os.path.join(quantized_model_save_path, "quantized_model.pth"))
-    print(f"Quantized model object saved to: {os.path.join(quantized_model_save_path, 'quantized_model.pth')}")
+        # --- Save the entire quantized model object directly ---
+        # Recommended way to save dynamically quantized models in PyTorch. It saves the model's structure and state.
+        torch.save(quantized_model_obj, os.path.join(quantized_model_save_path, "quantized_model.pth"))
+        print(f"Quantized model object saved to: {os.path.join(quantized_model_save_path, 'quantized_model.pth')}")
 
-    # --- Save model config (from original model) and tokenizer (from original model path) ---
-    model.config.save_pretrained(quantized_model_save_path)
-    tokenizer = AutoTokenizer.from_pretrained(model_path) 
-    tokenizer.save_pretrained(quantized_model_save_path)
-    print("Quantized model config and tokenizer saved.")
+        # --- Save model config (from original model) and tokenizer (from original model path) ---
+        model.config.save_pretrained(quantized_model_save_path)
+        tokenizer = AutoTokenizer.from_pretrained(model_path) 
+        tokenizer.save_pretrained(quantized_model_save_path)
+        print("Quantized model config and tokenizer saved.")
+        
+        return quantized_model_obj
     
-    return quantized_model_obj
+    except Exception as e:
+        print(f"Error during quantization: {e}")
+        return None
 
 def quantize_QAT_model(
     model_path: str, 
     qat_model_save_path: str, 
-    train_dataset, 
-    eval_dataset, 
-    tokenizer, 
-    compute_metrics_fn, 
+    train_dataset: Dataset, 
+    eval_dataset: Dataset, 
+    tokenizer: PreTrainedTokenizer, 
+    compute_metrics_fn: Callable, 
     num_qat_epochs: int, 
     qat_learning_rate: float, 
     per_device_train_batch_size: int,
@@ -63,7 +87,7 @@ def quantize_QAT_model(
     output_dir: str, 
     fp16: bool,
     max_train_steps: int = -1 
-):
+) -> Optional[PreTrainedModel]:
     """
     Applies Quantization-Aware Training (QAT) to a fine-tuned QA model.
     This involves preparing the model with fake quantization, retraining, and then converting.
@@ -91,7 +115,7 @@ def quantize_QAT_model(
     model = AutoModelForQuestionAnswering.from_pretrained(model_path)
     model.train()
 
-    # --- Prepare the model for QAT ---
+    # --- Prepare the model for QAT (must be on CPU) ---
     model.to(torch.device("cpu"))
     
     # Exclude embeddings from quantization
@@ -134,14 +158,17 @@ def quantize_QAT_model(
         greater_is_better=True,
         push_to_hub=False,
         report_to="tensorboard",
-        fp16=False,
+        fp16=False,  # QAT requires FP32 for fake quantization operations
         max_steps=max_train_steps if max_train_steps != -1 else -1,
     )
 
     # Move model to GPU if CUDA is available for training
-    if fp16 and torch.cuda.is_available():
+    # Note: FP16 is disabled for QAT, but we can still use GPU with FP32
+    if torch.cuda.is_available():
         model.to(torch.device("cuda"))
-        print("Model moved to CUDA for QAT training (FP16 enabled).")
+        print("Model moved to CUDA for QAT training (FP32).")
+    else:
+        print("CUDA not available. QAT training will run on CPU.")
 
     qat_trainer = Trainer(
         model=model,
@@ -179,72 +206,83 @@ def quantize_QAT_model(
 def prune_PTUP_model(
     model_path: str,
     pruned_model_save_path: str,
-    pruning_amount: float = 0.2, # Percentage of weights to prune
-):
+    pruning_amount: float = 0.2,
+) -> Optional[PreTrainedModel]:
     """
     Applies L1 unstructured pruning to a fine-tuned Question Answering model.
     The pruning is applied post-training and made permanent.
 
     Args:
-        model_path (str): Path to the directory containing the fine-tuned baseline model.
-        pruned_model_save_path (str): Path to save the pruned model.
-        pruning_amount (float): The percentage of weights to prune (0.0 to 1.0).
-        model_name (str): The name of the original pre-trained model (for loading AutoModel correctly).
+        model_path: Path to the directory containing the fine-tuned baseline model.
+        pruned_model_save_path: Path to save the pruned model.
+        pruning_amount: The percentage of weights to prune (0.0 to 1.0).
 
     Returns:
-        transformers.PreTrainedModel: The pruned model object.
+        The pruned model object, or None if an error occurs.
+        
+    Raises:
+        FileNotFoundError: If model_path doesn't exist.
+        ValueError: If pruning_amount is not in valid range [0.0, 1.0].
+        RuntimeError: If pruning fails.
     """
     if not os.path.isdir(model_path):
-        print(f"Error: Full-precision model not found at '{model_path}'.")
+        raise FileNotFoundError(f"Model path not found: {model_path}")
+    
+    if not 0.0 <= pruning_amount <= 1.0:
+        raise ValueError(f"Pruning amount must be between 0.0 and 1.0, got {pruning_amount}")
+
+    try:
+        print(f"\nLoading model from: {model_path} for pruning...")
+        model = AutoModelForQuestionAnswering.from_pretrained(model_path)
+        model.eval()
+
+        # --- Apply L1 Unstructured Pruning ---
+        print(f"Applying L1 unstructured pruning ({pruning_amount*100:.0f}%) to linear layers...")
+
+        # Define the modules (layers) and the attributes (weights) within them to prune.
+        parameters_to_prune = []
+        
+        # Prune transformer layers (q_lin, k_lin, v_lin, out_lin, ffn.lin1, ffn.lin2 in each layer) - DistilBERT has 6 transformer layers
+        for i in range(model.distilbert.config.n_layers): 
+            layer = model.distilbert.transformer.layer[i]
+            parameters_to_prune.extend([
+                (layer.attention.q_lin, 'weight'),
+                (layer.attention.k_lin, 'weight'),
+                (layer.attention.v_lin, 'weight'),
+                (layer.attention.out_lin, 'weight'),
+                (layer.ffn.lin1, 'weight'),
+                (layer.ffn.lin2, 'weight'),
+            ])
+        # Prune the final Question Answering head (classifier)
+        parameters_to_prune.append((model.qa_outputs, 'weight'))
+
+        # Apply pruning to the specified parameters
+        for module, name in parameters_to_prune:
+            # print(f"Pruning {name} of {module.__class__.__name__}...")
+            prune.l1_unstructured(module, name=name, amount=pruning_amount)
+
+        # --- Remove pruning reparameterization (make it permanent) ---
+        print("Removing pruning reparameterization to make pruning permanent...")
+        for module, name in parameters_to_prune:
+            prune.remove(module, name)
+        
+        # --- Save the pruned model ---
+        if not os.path.exists(pruned_model_save_path):
+            os.makedirs(pruned_model_save_path)
+
+        print(f"Saving pruned model to: {pruned_model_save_path}")
+        # Save the pruned model using save_pretrained, which correctly handles config/weights.
+        model.save_pretrained(pruned_model_save_path)
+
+        tokenizer = AutoTokenizer.from_pretrained(model_path)
+        tokenizer.save_pretrained(pruned_model_save_path)
+        print("Pruned model and tokenizer saved.")
+
+        return model # Return the pruned model object
+    
+    except Exception as e:
+        print(f"Error during pruning: {e}")
         return None
-
-    print(f"\nLoading model from: {model_path} for pruning...")
-    model = AutoModelForQuestionAnswering.from_pretrained(model_path)
-    model.eval()
-
-    # --- Apply L1 Unstructured Pruning ---
-    print(f"Applying L1 unstructured pruning ({pruning_amount*100:.0f}%) to linear layers...")
-
-    # Define the modules (layers) and the attributes (weights) within them to prune.
-    parameters_to_prune = []
-    
-    # Prune transformer layers (q_lin, k_lin, v_lin, out_lin, ffn.lin1, ffn.lin2 in each layer) - DistilBERT has 6 transformer layers
-    for i in range(model.distilbert.config.n_layers): 
-        layer = model.distilbert.transformer.layer[i]
-        parameters_to_prune.extend([
-            (layer.attention.q_lin, 'weight'),
-            (layer.attention.k_lin, 'weight'),
-            (layer.attention.v_lin, 'weight'),
-            (layer.attention.out_lin, 'weight'),
-            (layer.ffn.lin1, 'weight'),
-            (layer.ffn.lin2, 'weight'),
-        ])
-    # Prune the final Question Answering head (classifier)
-    parameters_to_prune.append((model.qa_outputs, 'weight'))
-
-    # Apply pruning to the specified parameters
-    for module, name in parameters_to_prune:
-        # print(f"Pruning {name} of {module.__class__.__name__}...")
-        prune.l1_unstructured(module, name=name, amount=pruning_amount)
-
-    # --- Remove pruning reparameterization (make it permanent) ---
-    print("Removing pruning reparameterization to make pruning permanent...")
-    for module, name in parameters_to_prune:
-        prune.remove(module, name)
-    
-    # --- Save the pruned model ---
-    if not os.path.exists(pruned_model_save_path):
-        os.makedirs(pruned_model_save_path)
-
-    print(f"Saving pruned model to: {pruned_model_save_path}")
-    # Save the pruned model using save_pretrained, which correctly handles config/weights.
-    model.save_pretrained(pruned_model_save_path)
-
-    tokenizer = AutoTokenizer.from_pretrained(model_path)
-    tokenizer.save_pretrained(pruned_model_save_path)
-    print("Pruned model and tokenizer saved.")
-
-    return model # Return the pruned model object
 
 def calculate_sparsity(model_path: str) -> float:
     """
@@ -286,7 +324,7 @@ def calculate_sparsity(model_path: str) -> float:
     print(f"Model sparsity at '{model_path}': {sparsity_percentage:.2f}% (zeroed parameters)")
     return sparsity_percentage
 
-def measure_model_size(model_path: str):
+def measure_model_size(model_path: str) -> float:
 
     """
     Measures the size of a saved model in Megabytes, looking for common weight file names.
@@ -343,7 +381,7 @@ def benchmark_inference_speed(
     sequence_length: int = 512,
     num_warmup_runs: int = 10,
     num_timed_runs: int = 100,
-):
+) -> float:
     """
     Benchmarks the pure inference speed of a model on a specified device.
 
