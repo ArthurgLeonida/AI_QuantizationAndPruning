@@ -35,4 +35,4 @@ QAT_LEARNING_RATE = 2e-5  # Learning rate for QAT (usually same as or lower than
 NUM_PROCESSES_FOR_MAP = 6 # Number of processes for datasets.map() (adjust based on your CPU cores)
 
 # Subset for quick testing (set to -1 or a very large number for full dataset)
-SUBSET_SIZE = -1
+SUBSET_SIZE = 100

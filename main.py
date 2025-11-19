@@ -34,6 +34,10 @@ from config import (
     QAT_LEARNING_RATE
 )
 
+PTQ = True   # Enable Post-Training Quantization
+PTUP = True  # Enable Post-Training Unstructured Pruning
+QAT = False  # Disable Quantization-Aware Training due to current evaluation limitations
+
 if __name__ == '__main__':
     # Initial setup for multiprocessing (crucial for Windows and PyTorch/CUDA)
     multiprocessing.set_start_method('spawn', force=True)
@@ -127,110 +131,113 @@ if __name__ == '__main__':
     
     ################################## Post-Training Dynamic Quantization ##################################
 
-    print("\n--- Starting Post-Training Quantization and Evaluation ---")
-    quantized_model = quantize_PTQ_model(model_path=FINE_TUNED_MODEL_SAVE_PATH, quantized_model_save_path=QUANTIZED_MODEL_SAVE_PATH)
-    
-    if quantized_model: 
-        print("\n--- Quantized Model Size ---")
-        quantized_model_file_size_mb = os.path.getsize(os.path.join(QUANTIZED_MODEL_SAVE_PATH, "quantized_model.pth")) / (1024 * 1024)
-        print(f"Model size at '{QUANTIZED_MODEL_SAVE_PATH}' (quantized_model.pth): {quantized_model_file_size_mb:.2f} MB")
+    if PTQ:
+        print("\n--- Starting Post-Training Quantization and Evaluation ---")
+        quantized_model = quantize_PTQ_model(model_path=FINE_TUNED_MODEL_SAVE_PATH, quantized_model_save_path=QUANTIZED_MODEL_SAVE_PATH)
+        
+        if quantized_model: 
+            print("\n--- Quantized Model Size ---")
+            quantized_model_file_size_mb = os.path.getsize(os.path.join(QUANTIZED_MODEL_SAVE_PATH, "quantized_model.pth")) / (1024 * 1024)
+            print(f"Model size at '{QUANTIZED_MODEL_SAVE_PATH}' (quantized_model.pth): {quantized_model_file_size_mb:.2f} MB")
 
-        print("\n--- Benchmarking Quantized Model Inference Speed ---")
-        quantized_cpu_samples_per_sec = benchmark_inference_speed(
-            model_path=QUANTIZED_MODEL_SAVE_PATH,
-            tokenizer_path=QUANTIZED_MODEL_SAVE_PATH,
-            is_quantized=True,
-            device_str="cpu", # Quantized models (Dynamic) must run on CPU
-            batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
-            sequence_length=MAX_SEQUENCE_LENGTH 
-        )
-        print(f"Quantized (INT8) Samples/Sec (CPU): {quantized_cpu_samples_per_sec:.2f}")
+            print("\n--- Benchmarking Quantized Model Inference Speed ---")
+            quantized_cpu_samples_per_sec = benchmark_inference_speed(
+                model_path=QUANTIZED_MODEL_SAVE_PATH,
+                tokenizer_path=QUANTIZED_MODEL_SAVE_PATH,
+                is_quantized=True,
+                device_str="cpu", # Quantized models (Dynamic) must run on CPU
+                batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
+                sequence_length=MAX_SEQUENCE_LENGTH 
+            )
+            print(f"Quantized (INT8) Samples/Sec (CPU): {quantized_cpu_samples_per_sec:.2f}")
 
-        print("\n--- Quantized Model Evaluation ---")
-        evaluate_fine_tuned_model(
-            model_path=QUANTIZED_MODEL_SAVE_PATH,
-            tokenizer_path=QUANTIZED_MODEL_SAVE_PATH,
-            eval_dataset=eval_dataset_for_trainer,
-            original_eval_examples=original_eval_examples_for_metrics,
-            compute_metrics_fn=bound_compute_metrics_for_trainer,
-            per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
-            fp16=False, # INT8 quantized models typically run on CPU or specialized hardware, not FP16
-            is_quantized = True,
-            output_dir=os.path.join(TRAINER_OUTPUT_DIR, "quantized_eval_results"), 
-            no_answer_threshold=NO_ANSWER_THRESHOLD
-        )
-    print("\n--- Post-Training Quantization Complete ---")
+            print("\n--- Quantized Model Evaluation ---")
+            evaluate_fine_tuned_model(
+                model_path=QUANTIZED_MODEL_SAVE_PATH,
+                tokenizer_path=QUANTIZED_MODEL_SAVE_PATH,
+                eval_dataset=eval_dataset_for_trainer,
+                original_eval_examples=original_eval_examples_for_metrics,
+                compute_metrics_fn=bound_compute_metrics_for_trainer,
+                per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
+                fp16=False, # INT8 quantized models typically run on CPU or specialized hardware, not FP16
+                is_quantized = True,
+                output_dir=os.path.join(TRAINER_OUTPUT_DIR, "quantized_eval_results"), 
+                no_answer_threshold=NO_ANSWER_THRESHOLD
+            )
+        print("\n--- Post-Training Quantization Complete ---")
 
     ################################## Post-Training Unstructured Pruning ##################################
-
-    print("\n--- Starting Pruning and Evaluation ---")
-    pruned_model = prune_PTUP_model(
-        model_path=FINE_TUNED_MODEL_SAVE_PATH,
-        pruned_model_save_path=PRUNED_MODEL_SAVE_PATH,
-        pruning_amount=PRUNING_AMOUNT
-    )
-
-    if pruned_model:
-        print("\n--- Pruned Model Size ---")
-        measure_model_size(PRUNED_MODEL_SAVE_PATH)
-
-        print("\n--- Pruned Model Sparsity ---")
-        pruned_sparsity = calculate_sparsity(PRUNED_MODEL_SAVE_PATH)
-        print(f"Pruned model has {pruned_sparsity:.2f}% sparsity.")
-
-        print("\n--- Benchmarking Pruned Model Inference Speed ---")
-        pruned_gpu_samples_per_sec = benchmark_inference_speed(
-            model_path=PRUNED_MODEL_SAVE_PATH,
-            tokenizer_path=PRUNED_MODEL_SAVE_PATH,
-            is_quantized=False,
-            device_str="cuda" if torch.cuda.is_available() else "cpu", # Pruned model can still run on GPU
-            batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
-            sequence_length=MAX_SEQUENCE_LENGTH
+    
+    if PTUP:
+        print("\n--- Starting Pruning and Evaluation ---")
+        pruned_model = prune_PTUP_model(
+            model_path=FINE_TUNED_MODEL_SAVE_PATH,
+            pruned_model_save_path=PRUNED_MODEL_SAVE_PATH,
+            pruning_amount=PRUNING_AMOUNT
         )
-        print(f"Pruned Samples/Sec ({'GPU' if torch.cuda.is_available() else 'CPU'}): {pruned_gpu_samples_per_sec:.2f}")
 
-        print("\n--- Pruned Model Evaluation ---")
-        evaluate_fine_tuned_model(
-            model_path=PRUNED_MODEL_SAVE_PATH,
-            tokenizer_path=PRUNED_MODEL_SAVE_PATH,
-            eval_dataset=eval_dataset_for_trainer,
-            original_eval_examples=original_eval_examples_for_metrics,
-            compute_metrics_fn=bound_compute_metrics_for_trainer,
-            per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
-            fp16=USE_FP16, # Pruned model should still use FP16 if baseline did
-            is_quantized=False,
-            output_dir=os.path.join(TRAINER_OUTPUT_DIR, "pruned_eval_results"),
-            no_answer_threshold=NO_ANSWER_THRESHOLD
-        )
-    print("\n--- Post Training Unstructured Pruning Complete ---")
+        if pruned_model:
+            print("\n--- Pruned Model Size ---")
+            measure_model_size(PRUNED_MODEL_SAVE_PATH)
+
+            print("\n--- Pruned Model Sparsity ---")
+            pruned_sparsity = calculate_sparsity(PRUNED_MODEL_SAVE_PATH)
+            print(f"Pruned model has {pruned_sparsity:.2f}% sparsity.")
+
+            print("\n--- Benchmarking Pruned Model Inference Speed ---")
+            pruned_gpu_samples_per_sec = benchmark_inference_speed(
+                model_path=PRUNED_MODEL_SAVE_PATH,
+                tokenizer_path=PRUNED_MODEL_SAVE_PATH,
+                is_quantized=False,
+                device_str="cuda" if torch.cuda.is_available() else "cpu", # Pruned model can still run on GPU
+                batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
+                sequence_length=MAX_SEQUENCE_LENGTH
+            )
+            print(f"Pruned Samples/Sec ({'GPU' if torch.cuda.is_available() else 'CPU'}): {pruned_gpu_samples_per_sec:.2f}")
+
+            print("\n--- Pruned Model Evaluation ---")
+            evaluate_fine_tuned_model(
+                model_path=PRUNED_MODEL_SAVE_PATH,
+                tokenizer_path=PRUNED_MODEL_SAVE_PATH,
+                eval_dataset=eval_dataset_for_trainer,
+                original_eval_examples=original_eval_examples_for_metrics,
+                compute_metrics_fn=bound_compute_metrics_for_trainer,
+                per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
+                fp16=USE_FP16, # Pruned model should still use FP16 if baseline did
+                is_quantized=False,
+                output_dir=os.path.join(TRAINER_OUTPUT_DIR, "pruned_eval_results"),
+                no_answer_threshold=NO_ANSWER_THRESHOLD
+            )
+        print("\n--- Post Training Unstructured Pruning Complete ---")
 
     ################################## Quantization-Aware Training (QAT) ##################################
 
-    print("\n--- Starting Quantization-Aware Training (QAT) and Evaluation ---")
-    
-    quantized_qat_model_obj = quantize_QAT_model(
-        model_path=FINE_TUNED_MODEL_SAVE_PATH,
-        qat_model_save_path=QUANTIZED_QAT_MODEL_SAVE_PATH,
-        train_dataset=train_dataset_for_trainer,
-        eval_dataset=eval_dataset_for_trainer,  
-        tokenizer=parent_tokenizer,
-        compute_metrics_fn=bound_compute_metrics_for_trainer,
-        num_qat_epochs=NUM_QAT_EPOCHS,
-        qat_learning_rate=QAT_LEARNING_RATE, 
-        per_device_train_batch_size=PER_DEVICE_TRAIN_BATCH_SIZE,
-        per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
-        output_dir=os.path.join(TRAINER_OUTPUT_DIR, "qat_training_results"), 
-        fp16=USE_FP16, 
-        max_train_steps=-1 
-    )
+    if QAT:
+        print("\n--- Starting Quantization-Aware Training (QAT) and Evaluation ---")
+        
+        quantized_qat_model_obj = quantize_QAT_model(
+            model_path=FINE_TUNED_MODEL_SAVE_PATH,
+            qat_model_save_path=QUANTIZED_QAT_MODEL_SAVE_PATH,
+            train_dataset=train_dataset_for_trainer,
+            eval_dataset=eval_dataset_for_trainer,  
+            tokenizer=parent_tokenizer,
+            compute_metrics_fn=bound_compute_metrics_for_trainer,
+            num_qat_epochs=NUM_QAT_EPOCHS,
+            qat_learning_rate=QAT_LEARNING_RATE, 
+            per_device_train_batch_size=PER_DEVICE_TRAIN_BATCH_SIZE,
+            per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
+            output_dir=os.path.join(TRAINER_OUTPUT_DIR, "qat_training_results"), 
+            fp16=USE_FP16, 
+            max_train_steps=-1 
+        )
 
-    if quantized_qat_model_obj:
-        print("\n--- QAT Model Size ---")
-        qat_model_file_size_mb = os.path.getsize(os.path.join(QUANTIZED_QAT_MODEL_SAVE_PATH, "quantized_model.pth")) / (1024 * 1024)
-        print(f"Model size at '{QUANTIZED_QAT_MODEL_SAVE_PATH}' (quantized_model.pth): {qat_model_file_size_mb:.2f} MB")
+        if quantized_qat_model_obj:
+            print("\n--- QAT Model Size ---")
+            qat_model_file_size_mb = os.path.getsize(os.path.join(QUANTIZED_QAT_MODEL_SAVE_PATH, "quantized_model.pth")) / (1024 * 1024)
+            print(f"Model size at '{QUANTIZED_QAT_MODEL_SAVE_PATH}' (quantized_model.pth): {qat_model_file_size_mb:.2f} MB")
 
-    # NOTE: QAT evaluation is currently disabled due to PyTorch kernel limitations for static quantization
-    # on some CPU backends. To enable QAT evaluation, consider using Hugging Face Optimum library
-    # with ONNX export for inference.
-    
-    print("\n--- Quantization-Aware Training Complete ---")
+        # NOTE: QAT evaluation is currently disabled due to PyTorch kernel limitations for static quantization
+        # on some CPU backends. To enable QAT evaluation, consider using Hugging Face Optimum library
+        # with ONNX export for inference.
+        
+        print("\n--- Quantization-Aware Training Complete ---")
