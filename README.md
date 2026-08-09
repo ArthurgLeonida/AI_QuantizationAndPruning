@@ -4,7 +4,7 @@ This project investigates the application and impact of model optimization techn
 
 ## Project Paper
 
-You can find the detailed paper discussing the methodology, experiments, and results of this project here:
+You can find the detailed paper (unpublished) discussing the methodology, experiments, and results of this project here:
 
 [**Download the Paper (PDF)**](https://github.com/ArthurgLeonida/AI_QuantizationAndPruning/releases/download/v4.0/QuantizationAndPruning_Paper.pdf).
 
