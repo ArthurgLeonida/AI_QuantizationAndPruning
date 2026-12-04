@@ -33,6 +33,21 @@ venv/
 Thumbs.db
 
 # ----------------------------------------------------
+# LaTeX build artifacts (paper/)
+# The compiled paper is committed as paper/QuantizationAndPruning_Paper.pdf
+# ----------------------------------------------------
+paper/main.pdf
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.toc
+*.synctex.gz
+*.synctex(busy)
+
+# ----------------------------------------------------
 # Other common temporary or log files
 # ----------------------------------------------------
 *.log

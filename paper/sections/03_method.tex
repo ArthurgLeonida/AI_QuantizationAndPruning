@@ -1,0 +1,135 @@
+\section{Experimental Setup}
+\label{sec:method}
+
+\Cref{fig:pipeline} summarizes the pipeline. A single DistilBERT checkpoint is fine-tuned on SQuAD~2.0 and then compressed in three independent ways. All four models (the FP32 baseline plus three compressed variants) are evaluated with the same post-processing and metrics. \Cref{tab:config} lists the full configuration.
+
+\begin{figure*}[t]
+  \centering
+  \input{figures/pipeline}
+  \caption{Experimental pipeline. The FP32 baseline produced by fine-tuning is the common starting point for every compression method and is also evaluated unchanged. PTQ and PTUP modify the trained weights directly, whereas QAT fine-tunes the model again, for three more epochs, with simulated quantization. Throughput is always compared with the FP32 baseline running on the same device.}
+  \label{fig:pipeline}
+\end{figure*}
+
+% -----------------------------------------------------------------------------
+\subsection{Data and Pre-processing}
+\label{sec:method-data}
+
+\runin{Dataset}SQuAD~2.0~\cite{squad2018} contains 130{,}319 training questions, of which 43{,}498 (33\%) are unanswerable, and 11{,}873 development questions: 5{,}928 answerable and 5{,}945 unanswerable. The official test set is hidden, so the development set is the evaluation set, as is common practice.
+
+\runin{Feature construction}Each question--context pair is tokenized with the uncased WordPiece vocabulary of DistilBERT into \code{[CLS]} question \code{[SEP]} context \code{[SEP]}, and padded to 512 tokens (\cref{fig:windowing}a). Only the context is truncated. A context that does not fit is split into overlapping windows that share 128 tokens, so an answer near a window boundary appears whole in at least one window (\cref{fig:windowing}b). For every token, the tokenizer's offset mapping gives its character span in the original text. This is used to convert the character-level answer into \code{start_positions} and \code{end_positions} token indices. When the question is unanswerable, or the answer lies outside the window, both labels point to the \code{[CLS]} token at index~0. \Cref{tab:example} shows a complete example.
+
+\begin{figure}[t]
+  \centering
+  \input{figures/windowing}
+  \caption{Feature construction. (a)~Every feature is a fixed-length sequence. The answer span is labelled with its token indices, and \code{[CLS]} serves as the target when there is no answer. (b)~Long contexts are split into windows that overlap by 128 tokens. A window that does not contain the whole answer is labelled ``no answer''.}
+  \label{fig:windowing}
+\end{figure}
+
+Because 512 tokens cover almost every SQuAD paragraph, splitting is rare. The training set yields 130{,}503 features (184 questions need two windows) and the development set 11{,}969 features (96 questions need two windows). Tokenization runs as a batched \code{datasets.map} over six worker processes. The tokenizer and the tokenized dataset are cached on disk, so later experiments skip pre-processing entirely. Each feature stores only the model inputs, the labels, the example identifier and the offset mapping, which post-processing needs.
+
+\begin{table}[t]
+  \centering
+  \caption{A SQuAD~2.0 Training Example and the Feature Built from It}
+  \label{tab:example}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabularx}{\columnwidth}{@{}>{\ttfamily\scriptsize\raggedright}p{2.45cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \multicolumn{2}{@{}l}{\textit{Raw example} \quad {\scriptsize\ttfamily id 56be85543aeaaa14008c9063}}\\
+    \midrule
+    question & When did Beyonce start becoming popular? \\
+    context  & ``Beyonc\'e Giselle Knowles-Carter \dots\ rose to fame \textbf{in the late 1990s} as lead singer \dots'' (694 characters) \\
+    answers  & \texttt{in the late 1990s}, characters 269--286 \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textit{Encoded feature} \quad {\scriptsize (one window; 174 tokens + 338 padding)}}\\
+    \midrule
+    input\_ids & \texttt{[101, 2043, 2106, 20773, ..., 102, 0, ..., 0]} \\
+    tokens & \texttt{[CLS] when did beyonce start becoming popular ? [SEP] beyonce gi \#\#selle ... [SEP] [PAD] ...} \\
+    attention\_mask & 174 ones followed by 338 zeros \\
+    offset\_mapping & \texttt{(0,0) (0,4) (5,8) ...}; token 75 $\mapsto$ \texttt{(269,271)}, token 78 $\mapsto$ \texttt{(281,286)} \\
+    start/end\_positions & 75 / 78 \quad (\texttt{in} \textperiodcentered{} \texttt{the} \textperiodcentered{} \texttt{late} \textperiodcentered{} \texttt{1990s}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% -----------------------------------------------------------------------------
+\subsection{Baseline Fine-tuning}
+\label{sec:method-baseline}
+
+The baseline is \code{distilbert-base-uncased} with a linear span head that maps each 768-dimensional token representation to a start logit and an end logit. For a feature with start logits $\mathbf{s}$, end logits $\mathbf{e}$ and gold positions $(y_s, y_e)$, the training loss is the mean of two token-level cross-entropies:
+\begin{equation}
+  \mathcal{L} = \tfrac{1}{2}\left[\operatorname{CE}(\mathbf{s}, y_s) + \operatorname{CE}(\mathbf{e}, y_e)\right].
+  \label{eq:loss}
+\end{equation}
+The model is trained for 10 epochs (81{,}570 steps) with the Hugging Face \code{Trainer}, AdamW~\cite{loshchilov2019adamw} and FP16 mixed precision (\cref{tab:config}). It is evaluated on the development set after every epoch, and the checkpoint with the highest F1 at the fixed operating margin is kept. This turned out to be the final epoch (\cref{sec:res-dynamics}).
+
+% -----------------------------------------------------------------------------
+\subsection{Answer Extraction and the No-Answer Decision}
+\label{sec:method-postproc}
+
+For each window, the 20 highest start and end logits are combined into candidate spans. A candidate must lie inside the context, end at or after its start, and be at most 30 tokens long. The best candidate over all windows of a question gives the span score $s_{\text{span}} = s_i + e_j$. The null score $s_{\text{null}} = s_0 + e_0$ is taken from the \code{[CLS]} position, using the minimum over windows as in the Hugging Face reference implementation: a window that does not contain the answer is trained to point at \code{[CLS]}, so it should not be allowed to veto an answer found in another window. The model abstains if and only if
+\begin{equation}
+  s_{\text{null}} > s_{\text{span}} + \tau ,
+  \label{eq:decision}
+\end{equation}
+so a larger margin $\tau$ makes the model answer more often. All final evaluations use $\tau = 15.03$. This value was taken from the best threshold reported for an earlier 3-epoch run and was not re-tuned for each model; we return to this choice in \cref{sec:disc-abstention}. Scores are computed with the official SQuAD~2.0 metric~\cite{hfsquadv2metric}. The same evaluator also reports an \emph{oracle} F1, obtained by sweeping an abstention threshold on $s_{\text{null}}$ over the development set itself. The oracle F1 is optimistic and serves only as a diagnostic that does not depend on the operating point.
+
+% -----------------------------------------------------------------------------
+\subsection{Compression Methods}
+\label{sec:method-compression}
+
+All three methods start from the selected FP32 checkpoint and use the PyTorch quantization and pruning utilities~\cite{paszke2019pytorch}.
+
+\runin{PTQ}\code{torch.quantization.quantize_dynamic} replaces every \code{nn.Linear} module (attention projections, feed-forward layers and the QA head) with a dynamically quantized version. The weights are stored as INT8 with a symmetric per-tensor scale. Activations are quantized on the fly with a scale computed from each input batch. Embeddings, LayerNorm and biases stay in FP32. No data or training is needed.
+
+\runin{QAT}The model is prepared with eager-mode \code{prepare_qat}. Fake-quantization modules with moving-average min/max observers simulate per-tensor affine INT8 weights (range $[-128, 127]$) and UINT8 activations (range $[0, 255]$). The embedding layer is excluded. The prepared model is fine-tuned for three more epochs in FP32 (learning rate $2{\times}10^{-5}$, batch size 16), and the epoch with the best F1 is converted to an integer model with \code{torch.quantization.convert}. Unlike PTQ and PTUP, QAT therefore adds training compute.
+
+\runin{PTUP}L1 unstructured pruning (\cref{eq:prune}) with ratio $p = 0.2$ is applied separately to each of 37 weight matrices: the query, key, value, attention-output and two feed-forward projections of all six layers, plus the QA head. The masks are then made permanent (\code{prune.remove}), so the model is an ordinary dense checkpoint whose pruned entries are exactly zero. Embedding matrices are not pruned. We report sparsity over all 2-D weight matrices of the model:
+\begin{equation}
+  \text{sparsity} = \frac{\#\{\text{zero weights}\}}{\#\{\text{weights}\}}
+  = \frac{0.2 \times 42.47\,\text{M}}{66.30\,\text{M}} = 12.81\%,
+  \label{eq:sparsity}
+\end{equation}
+where the denominator also counts the 23.83\,M embedding weights. Inside the pruned matrices, sparsity is exactly 20\%.
+
+% -----------------------------------------------------------------------------
+\subsection{Efficiency Measurements}
+\label{sec:method-efficiency}
+
+\runin{Size}We report the size on disk of the serialized checkpoint in MB ($2^{20}$ bytes). The FP32 and pruned models are saved as \code{safetensors}. The quantized models are saved as whole pickled modules with \code{torch.save}.
+
+\runin{Throughput}Each model processes a synthetic batch of 16 sequences of 512 random token ids with a full attention mask: 10 warm-up forward passes, then 100 timed passes under \code{torch.no_grad}, with CUDA synchronization before the clock is read on the GPU. Throughput is $1600/t$ samples per second, where $t$ is the time for the 100 timed passes. This measures forward-pass throughput at the maximum sequence length, not end-to-end QA latency. PyTorch's quantized kernels run only on the CPU, so PTQ and QAT are compared with the CPU baseline. PTUP is compared with the GPU baseline. Each throughput figure comes from a single timing session on one machine.
+
+\begin{table}[t]
+  \centering
+  \caption{Experimental Configuration}
+  \label{tab:config}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.08}
+  \begin{tabularx}{\columnwidth}{@{}>{\raggedright}p{1.9cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \multicolumn{2}{@{}l}{\textit{Data and model}}\\
+    Model & \code{distilbert-base-uncased} + span head; 6 layers, hidden 768, 12 heads, 66.36\,M parameters \\
+    Input & 512 tokens; window overlap 128; 130{,}503 train / 11{,}969 dev features \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textit{Fine-tuning}}\\
+    Optimizer & AdamW, lr $2{\times}10^{-5}$, linear decay, no warm-up, weight decay 0.01 \\
+    Schedule & batch 16, 10 epochs (81{,}570 steps), FP16 mixed precision \\
+    Selection & best dev F1 at margin $\tau$, checked every epoch \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textit{Post-processing}}\\
+    Spans & top-20 starts $\times$ top-20 ends; length $\le$ 30 tokens \\
+    Abstention & \cref{eq:decision} with $\tau = 15.03$ for every model \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textit{Compression}}\\
+    PTQ & dynamic; all \code{nn.Linear}; INT8 weights \\
+    QAT & eager mode; fake-quant INT8 weights, UINT8 activations, per-tensor affine; embeddings excluded; +3 epochs, lr $2{\times}10^{-5}$, FP32 \\
+    PTUP & L1 unstructured, $p = 0.2$ per matrix; 37 matrices (6 per layer + QA head) \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textit{Measurement and software}}\\
+    Throughput & 16 $\times$ 512 random ids; 10 warm-up + 100 timed passes \\
+    Software & PyTorch 2.7, Transformers 4.53, Datasets 3.6, Evaluate 0.4 (as pinned in the repository) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

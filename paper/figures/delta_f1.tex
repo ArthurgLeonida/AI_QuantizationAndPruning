@@ -1,0 +1,36 @@
+% Fig. 4 - change in F1 relative to the FP32 baseline, by question type.
+% Values (percentage points) are differences of the entries in Table III.
+\begin{tikzpicture}
+\begin{axis}[
+  paperstyle,
+  width=\columnwidth, height=5.4cm,
+  xbar, bar width=5pt,
+  symbolic y coords={PTUP,QAT,PTQ},
+  ytick={PTUP,QAT,PTQ},
+  enlarge y limits=0.24,
+  xmin=-27, xmax=23, xtick={-25,-20,...,20},
+  xlabel={Change in F1 vs.\ FP32 baseline (percentage points)},
+  ymajorgrids=false,
+  axis lines*=left,
+  y axis line style={draw=none},
+  ytick style={draw=none},
+  yticklabel style={font=\sffamily\sansmath\footnotesize\bfseries, text=cInk},
+  extra x ticks={0}, extra x tick labels={},
+  extra x tick style={grid style={cInk2, line width=0.7pt}},
+  nodes near coords={\pgfmathprintnumber[showpos, fixed, fixed zerofill, precision=2]{\pgfplotspointmeta}},
+  nodes near coords align={horizontal},
+  every node near coord/.append style={font=\sffamily\sansmath\tiny, text=cInk, inner sep=1.5pt},
+  reverse legend,
+  legend columns=3,
+  legend style={at={(0.5,1.02)}, anchor=south, /tikz/every even column/.append style={column sep=7pt}},
+  legend image code/.code={\fill[#1] (0cm,-0.07cm) rectangle (0.32cm,0.11cm);},
+]
+% plotted bottom-to-top within each group: overall, NoAns, HasAns
+\addplot[fill=cInk, draw=white, line width=0.6pt] coordinates {(-6.78,PTQ) (-1.89,QAT) (-0.61,PTUP)};
+\addlegendentry{Overall}
+\addplot[fill=cNo, draw=white, line width=0.6pt] coordinates {(-15.81,PTQ) (16.80,QAT) (-4.61,PTUP)};
+\addlegendentry{Unanswerable (NoAns)}
+\addplot[fill=cHas, draw=white, line width=0.6pt] coordinates {(2.28,PTQ) (-20.62,QAT) (3.40,PTUP)};
+\addlegendentry{Answerable (HasAns)}
+\end{axis}
+\end{tikzpicture}

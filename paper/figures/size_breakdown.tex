@@ -1,0 +1,42 @@
+% Fig. 5 - where the bytes are: composition of the serialized checkpoints (MB = 2^20 bytes).
+% Embedding tables: 23,834,112 parameters; Linear weights: 42,468,864 parameters.
+% The last bar is an arithmetic estimate (1 byte per parameter), not a measurement.
+\begin{tikzpicture}
+\begin{axis}[
+  paperstyle,
+  width=\columnwidth, height=4.1cm,
+  xbar stacked, bar width=10pt,
+  symbolic y coords={est,int8,fp32},
+  ytick={est,int8,fp32}, ymin=est, ymax=fp32,
+  yticklabels={{All INT8\\[-2pt]\mdseries(estimate)},{PTQ / QAT\\[-2pt]\mdseries(INT8 Linear)},{FP32 / PTUP\\[-2pt]\mdseries(dense)}},
+  yticklabel style={font=\sffamily\sansmath\scriptsize\bfseries, text=cInk, align=right},
+  enlarge y limits=0.3,
+  xmin=0, xmax=300, xtick={0,50,...,250},
+  xlabel={Serialized size (MB)},
+  ymajorgrids=false,
+  y axis line style={draw=none},
+  ytick style={draw=none},
+  legend columns=2,
+  legend style={at={(0.5,1.03)}, anchor=south, /tikz/every even column/.append style={column sep=8pt}},
+  legend image code/.code={\fill[#1] (0cm,-0.07cm) rectangle (0.32cm,0.11cm);},
+]
+\addplot[fill=cSlate, draw=white, line width=0.8pt] coordinates {(90.92,fp32) (90.92,int8)};
+\addlegendentry{Embedding tables}
+\addplot[fill=cSlateLight, draw=white, line width=0.8pt] coordinates {(162.25,fp32) (40.80,int8)};
+\addlegendentry{Transformer layers + QA head}
+% hypothetical all-INT8 checkpoint (1 byte per parameter): outline only
+\draw[cInk2, densely dashed, line width=0.5pt, fill=white]
+  ([yshift=-5pt]axis cs:0,est) rectangle ([yshift=5pt]axis cs:63.29,est);
+\draw[cInk2, densely dashed, line width=0.5pt]
+  ([yshift=-5pt]axis cs:22.73,est) -- ([yshift=5pt]axis cs:22.73,est);
+% segment values
+\node[dlabel, text=white] at (axis cs:45.46,fp32) {90.9};
+\node[dlabel] at (axis cs:172.05,fp32) {162.3};
+\node[dlabel, text=white] at (axis cs:45.46,int8) {90.9};
+\node[dlabel] at (axis cs:111.32,int8) {40.8};
+% totals
+\node[dlabel, anchor=west, font=\sffamily\sansmath\scriptsize\bfseries] at ([xshift=2pt]axis cs:253.17,fp32) {253.2};
+\node[dlabel, anchor=west] at ([xshift=2pt]axis cs:131.72,int8) {\textbf{131.7}\,\,{\color{cInk2}($-$48\%)}};
+\node[dlabel, anchor=west] at ([xshift=2pt]axis cs:63.29,est) {\textbf{$\approx$63.3}\,\,{\color{cInk2}($-$75\%)}};
+\end{axis}
+\end{tikzpicture}

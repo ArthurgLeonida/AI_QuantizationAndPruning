@@ -1,0 +1,22 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Compression Moves the Abstention Operating Point}
+\label{sec:disc-abstention}
+
+On SQuAD~2.0 the answer-or-abstain decision of \cref{eq:decision} is a comparison between two scores with a fixed margin. Any perturbation that changes the null score relative to the span scores moves the model along the trade-off between answerable and unanswerable questions, even if its ability to rank them is unchanged. Our results show this effect for all three methods, in different directions. After PTQ the evaluator's best null-score threshold moves from 1.82 to $-7.13$, a sign that the distribution of null scores has shifted. Under the margin inherited from the baseline, the quantized model therefore answers far more often. QAT shifts the balance the other way, towards abstention. This fits the observation that compression errors are not spread evenly over the data~\cite{hooker2019forget}, and it has two practical consequences. First, a single aggregate F1 can make a strongly altered model look nearly unchanged, as with QAT's $-1.89$ points, so subset metrics should always be reported. Second, the no-answer margin is a property of a particular checkpoint and should be re-calibrated after compression on held-out data. In our setting $\tau$ was carried over from an earlier run, and that run's threshold was defined on $s_{\text{null}}$ alone rather than on the margin, so its value is a heuristic, not a tuned choice.
+
+\subsection{Where the Efficiency Gains Come From}
+Dynamic quantization changes only the Linear layers. In DistilBERT, 36\% of the parameters sit in embedding tables that are looked up rather than multiplied, so the checkpoint shrinks by 48\% instead of 75\%. The CPU speed-up of PTQ ($1.62\times$) is also modest, probably because every batch must still compute activation ranges, quantize the activations and dequantize the outputs of each layer. QAT produces a statically quantized model whose activation scales are fixed at conversion time, which may explain much of its higher throughput ($5.49\times$). We could not check this, because the QAT artifacts were not kept. Unstructured pruning shows the opposite limitation: 20\% zeros in every Linear matrix (12.81\% of all weight-matrix entries) leave both file size and GPU throughput unchanged, because neither the \code{safetensors} format nor the dense GPU kernels can use the sparsity. Real gains from pruning need sparse storage formats and kernels, hardware-friendly patterns such as structured or $N{:}M$ sparsity, or structured pruning that removes whole heads or neurons~\cite{michel2019sixteen,hoefler2021sparsity}.
+
+\subsection{Which Method to Use}
+For CPU deployment where memory and throughput matter most, the measured results favour QAT. It halves the checkpoint and gives the highest throughput for a modest drop in overall F1. The price is extra training, and a model that abstains much more often, which may or may not suit the application. PTQ is the cheapest option, needing neither data nor training, but it loses the most accuracy at an uncalibrated margin. Unstructured pruning at this ratio is nearly free in accuracy, yet it brings no efficiency gain without sparse execution. It is best seen as a first step, to be combined with structured pruning or quantization.
+
+\subsection{Limitations}
+This is a small-scale study and its conclusions should be read with the following limitations in mind.
+\begin{itemize}
+  \item \emph{Single run and single seed.} No configuration was repeated, so we cannot give confidence intervals for accuracy or throughput. Each throughput figure comes from one timing session with synthetic maximum-length inputs, and the hardware and thread settings were not recorded.
+  \item \emph{No held-out test set.} The development set was used both to select the checkpoint and to report results, and the oracle F1 is tuned on that same set.
+  \item \emph{QAT provenance.} QAT's metrics come from a run summary. Its configuration is taken from the committed code, and its logs and checkpoint were not kept.
+  \item \emph{Cross-device comparisons.} The CPU (PTQ, QAT) and GPU (PTUP) speed-ups are each relative to their own baseline and should not be compared directly.
+\end{itemize}

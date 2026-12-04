@@ -1,0 +1,57 @@
+% ---------------------------------------------------------------------------
+% Shared visual style for every figure in the paper (TikZ + pgfplots).
+%
+% Colour roles (validated for colour-vision deficiency; both hues pass the
+% adjacent-pair CVD and normal-vision checks on a white surface):
+%   cHas  - answerable questions (HasAns)
+%   cNo   - unanswerable questions (NoAns)
+%   cInk  - overall metric / primary marks
+%   cInk2 - secondary ink: oracle curves, axis labels, annotations
+% Hue is never the only cue: series also differ in marker shape and are
+% labelled directly or in a legend; every plotted value is also in a table.
+% ---------------------------------------------------------------------------
+\definecolor{cHas}{HTML}{257DE0}
+\definecolor{cNo}{HTML}{F47230}
+\definecolor{cInk}{HTML}{191919}
+\definecolor{cInk2}{HTML}{666666}
+\definecolor{cGrid}{HTML}{E7E7E7}
+\definecolor{cAxis}{HTML}{C2C2C2}
+\definecolor{cTrain}{HTML}{A8A8A8}
+% Neutral tones for non-data structure (diagram boxes, stacked size bars).
+\definecolor{cBoxFill}{HTML}{F3F5F8}
+\definecolor{cBoxEdge}{HTML}{98A2AE}
+\definecolor{cSlate}{HTML}{3E4A59}
+\definecolor{cSlateLight}{HTML}{B9C1CB}
+\definecolor{cAccent}{HTML}{1B64BE}
+
+\pgfplotsset{
+  compat=1.18,
+  paperstyle/.style={
+    font=\sffamily\sansmath\footnotesize,
+    axis lines*=left,
+    axis line style={cAxis, line width=0.5pt},
+    tick style={cAxis, line width=0.5pt},
+    major tick length=2pt,
+    tick label style={font=\sffamily\sansmath\scriptsize, text=cInk2},
+    label style={font=\sffamily\sansmath\footnotesize, text=cInk2},
+    title style={font=\sffamily\sansmath\footnotesize\bfseries, text=cInk, anchor=south west, at={(0,1)}, xshift=-2pt, yshift=2pt},
+    grid=major,
+    grid style={cGrid, line width=0.4pt},
+    legend style={draw=none, fill=white, fill opacity=0.9, text opacity=1,
+                  font=\sffamily\sansmath\scriptsize, text=cInk, inner sep=2pt,
+                  row sep=-1pt},
+    legend cell align=left,
+    every axis plot/.append style={line width=1.1pt},
+    clip=false,
+  },
+  % Markers carry a thin white ring so overlapping points stay separable.
+  mHas/.style={cHas, mark=*, mark size=1.9pt, mark options={solid, fill=cHas, draw=white, line width=0.4pt}},
+  mNo/.style={cNo, mark=square*, mark size=1.7pt, mark options={solid, fill=cNo, draw=white, line width=0.4pt}},
+  mAll/.style={cInk, mark=triangle*, mark size=2.2pt, mark options={solid, fill=cInk, draw=white, line width=0.4pt}},
+}
+
+% Small label used for direct annotations inside plots.
+\tikzset{
+  dlabel/.style={font=\sffamily\sansmath\scriptsize, text=cInk, inner sep=1pt},
+  dnote/.style={font=\sffamily\sansmath\scriptsize, text=cInk2, inner sep=1pt},
+}

@@ -1,0 +1,55 @@
+% Fig. 2 - how a (question, context) pair becomes labelled 512-token features.
+% Drawn at 8.2 cm so it fits the column; widths are schematic, not to scale.
+\begin{tikzpicture}[
+  font=\sffamily\sansmath\scriptsize,
+  x=1cm, y=1cm,
+  note/.style={font=\sffamily\sansmath\scriptsize, text=cInk2, align=left, inner sep=1pt},
+  panel/.style={font=\sffamily\sansmath\footnotesize\bfseries, text=cInk, anchor=west, inner sep=0pt},
+  wlabel/.style={font=\sffamily\sansmath\scriptsize\bfseries, text=cInk, inner sep=1pt},
+  brace/.style={decorate, decoration={brace, amplitude=3pt, raise=1pt}, draw=cInk2, line width=0.5pt},
+  segment/.style={draw=white, line width=0.8pt},
+]
+\def\h{0.42}
+% ------------------------------------------------------------- (a) layout
+\node[panel] at (0, 1.02) {(a) One input feature};
+\filldraw[segment, fill=cSlate]      (0.00,0) rectangle (0.70,\h);
+\filldraw[segment, fill=cSlateLight] (0.70,0) rectangle (1.95,\h);
+\filldraw[segment, fill=cSlate]      (1.95,0) rectangle (2.65,\h);
+\filldraw[segment, fill=cBoxFill]    (2.65,0) rectangle (6.30,\h);
+\filldraw[segment, fill=cHas]        (4.40,0) rectangle (4.95,\h);
+\filldraw[segment, fill=cSlate]      (6.30,0) rectangle (7.00,\h);
+\draw[cAxis, line width=0.4pt, dash pattern=on 1.2pt off 1.2pt] (7.06,0.03) rectangle (8.20,\h-0.03);
+\node[text=white]  at (0.35,\h/2) {[CLS]};
+\node[text=cInk]   at (1.325,\h/2) {question};
+\node[text=white]  at (2.30,\h/2) {[SEP]};
+\node[text=cInk, anchor=west] at (2.70,\h/2) {context};
+\node[text=white]  at (6.65,\h/2) {[SEP]};
+\node[text=cInk2]  at (7.63,\h/2) {[PAD]\,\dots};
+\draw[brace] (0,\h) -- (8.20,\h) node[midway, above=4pt, note] {exactly 512 tokens};
+\draw[cInk2, line width=0.4pt] (0.35,0) -- (0.35,-0.2);
+\node[note, anchor=north west] at (0,-0.2) {index 0: the target when\\the answer is absent};
+\draw[cHas, line width=0.7pt] (4.675,0) -- (4.675,-0.2);
+\node[note, anchor=north] at (4.675,-0.2) {answer span: \texttt{start} and\\\texttt{end} token indices};
+
+% ------------------------------------------------------------- (b) windows
+\begin{scope}[yshift=-2.2cm]
+\node[panel] at (0, 0.78) {(b) Long contexts: overlapping windows};
+\filldraw[fill=cBoxFill, draw=cAxis, line width=0.4pt] (0,0) rectangle (8.20,0.30);
+\filldraw[fill=cHas, draw=white, line width=0.6pt] (6.25,0) rectangle (6.85,0.30);
+\node[note, anchor=west] at (0.05,0.15) {context tokens};
+\node[note, text=cInk, anchor=south] at (6.55,0.30) {answer};
+% overlap shading
+\fill[cAxis!40] (3.70,-1.05) rectangle (4.95,0);
+% window 1
+\draw[cSlate, line width=1.6pt] (0,-0.42) -- (4.95,-0.42);
+\draw[cSlate, line width=0.6pt] (0,-0.32) -- (0,-0.52) (4.95,-0.32) -- (4.95,-0.52);
+\node[wlabel, anchor=south west] at (0.02,-0.42) {window 1};
+\node[note, anchor=north west] at (0,-0.50) {answer not inside:\\\texttt{start} = \texttt{end} = 0};
+% window 2
+\draw[cSlate, line width=1.6pt] (3.70,-0.88) -- (8.20,-0.88);
+\draw[cSlate, line width=0.6pt] (3.70,-0.78) -- (3.70,-0.98) (8.20,-0.78) -- (8.20,-0.98);
+\node[wlabel, anchor=south east] at (8.08,-0.88) {window 2};
+\node[note, anchor=north east, align=right] at (8.20,-0.96) {answer inside: labels\\point to its tokens};
+\node[note, align=center, anchor=north] at (4.325,-1.08) {overlap:\\128 tokens};
+\end{scope}
+\end{tikzpicture}

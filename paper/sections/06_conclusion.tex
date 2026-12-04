@@ -1,0 +1,15 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+We compared post-training dynamic quantization, quantization-aware training and post-training unstructured pruning on a DistilBERT model fine-tuned for SQuAD~2.0. Quantization halved the checkpoint (253.2 to 131.7\,MB). With QAT it also gave the largest CPU speed-up ($5.49\times$) for a 1.89-point F1 loss, against $1.62\times$ for a 6.78-point loss with PTQ. Unstructured pruning cost only 0.61 F1 points but brought no gain in size or speed in a dense deployment. The FP32 baseline kept the best overall F1 (64.50\%).
+
+Splitting the results by question type changes how these numbers should be read. PTQ and PTUP shift the model towards answering, QAT towards abstaining, and the opposite shifts on the two question types largely cancel in aggregate F1. A similar shift drives the apparent gains of the last fine-tuning epochs. For QA tasks that allow abstention, we therefore recommend reporting answerable and unanswerable accuracy separately and re-calibrating the no-answer threshold after any compression step.
+
+\runin{Future work}The most informative next steps are:
+\begin{itemize}
+  \item calibrate the no-answer margin per model on a split held out from the development set;
+  \item quantize the embedding tables to approach the $\approx$63\,MB limit;
+  \item compare QAT with an FP32 control fine-tuned for the same three extra epochs, to separate the effect of quantization from that of more training;
+  \item evaluate structured and $N{:}M$ pruning with kernels that can exploit them;
+  \item repeat every measurement over several seeds and timing runs on documented hardware.
+\end{itemize}

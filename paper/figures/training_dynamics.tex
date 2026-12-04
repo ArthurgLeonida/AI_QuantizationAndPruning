@@ -1,0 +1,53 @@
+% Fig. 3 - fine-tuning dynamics of the 10-epoch baseline run (full text width).
+% Data: figures/data/*.csv, exported from the logged trainer state
+% (scripts/export_training_logs.py).
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=2 by 1, horizontal sep=1.55cm},
+  paperstyle,
+  width=0.47\textwidth, height=5.3cm,
+  scale only axis=false,
+  xmin=0, xmax=10.4, xtick={0,1,...,10},
+  xlabel={Epoch},
+]
+% ------------------------------------------------------------------ (a) loss
+\nextgroupplot[
+  title={(a) Training and validation loss},
+  ymin=0, ymax=3.6, ytick={0,0.5,...,3.5},
+  yticklabel style={/pgf/number format/fixed, /pgf/number format/precision=1, /pgf/number format/fixed zerofill},
+  ylabel={Cross-entropy loss},
+]
+\addplot[cTrain, line width=0.7pt] table[x=epoch, y=loss, col sep=comma] {figures/data/train_loss_10ep.csv};
+\addplot[cInk, mark=*, mark size=1.9pt, mark options={fill=cInk, draw=white, line width=0.4pt}]
+  table[x=epoch, y=loss, col sep=comma] {figures/data/eval_10ep.csv};
+\node[dlabel, text=cInk2, anchor=south west] at (axis cs:5.6,0.62) {training (every 500 steps)};
+\node[dlabel, anchor=south east] at (axis cs:9.75,3.32) {validation (per epoch)};
+\draw[cInk2, line width=0.4pt] (axis cs:1.08,1.40) -- (axis cs:1.45,1.98);
+\node[dnote, anchor=south west, align=left] at (axis cs:1.35,1.98) {lowest validation loss:\\epoch 1 (1.34)};
+
+% ------------------------------------------------------------------ (b) F1
+\nextgroupplot[
+  title={(b) Validation F1 by question type},
+  ymin=0, ymax=100, ytick={0,20,...,100},
+  ylabel={F1 (\%)},
+  legend to name=dynlegend,
+  legend columns=5,
+  legend style={/tikz/every even column/.append style={column sep=9pt}},
+]
+\addplot[mHas] table[x=epoch, y=hasans_f1, col sep=comma] {figures/data/eval_10ep.csv};
+\addlegendentry{Answerable (HasAns)}
+\addplot[mNo] table[x=epoch, y=noans_f1, col sep=comma] {figures/data/eval_10ep.csv};
+\addlegendentry{Unanswerable (NoAns)}
+\addplot[mAll] table[x=epoch, y=f1, col sep=comma] {figures/data/eval_10ep.csv};
+\addlegendentry{Overall at fixed margin $\tau$}
+\addplot[cInk2, densely dashed, line width=0.9pt] table[x=epoch, y=best_f1, col sep=comma] {figures/data/eval_10ep.csv};
+\addlegendentry{Overall at oracle threshold}
+\addplot[cInk2, densely dotted, line width=0.9pt, mark=o, mark size=1.7pt, mark options={solid, fill=white, line width=0.6pt}]
+  table[x=epoch, y=best_f1, col sep=comma] {figures/data/eval_3ep.csv};
+\addlegendentry{Oracle, separate 3-epoch run}
+% direct labels for the two question types
+\node[dlabel, anchor=north west] at (axis cs:2.15,9.5) {answerable};
+\node[dlabel, anchor=south west] at (axis cs:2.2,92.5) {unanswerable};
+\end{groupplot}
+\node[anchor=north] at ($(group c1r1.south west)!0.5!(group c2r1.south east) + (0,-0.95cm)$) {\pgfplotslegendfromname{dynlegend}};
+\end{tikzpicture}

@@ -1,0 +1,32 @@
+% Fig. 6 - accuracy vs. speed. Speed-up is relative to the FP32 baseline on the
+% same device (CPU for PTQ and QAT, GPU for PTUP); see Table III.
+\begin{tikzpicture}
+\begin{axis}[
+  paperstyle,
+  width=\columnwidth, height=5.0cm,
+  xmin=0.6, xmax=6.0, xtick={1,2,...,6},
+  xticklabel={$\pgfmathprintnumber{\tick}\times$},
+  ymin=56, ymax=66, ytick={56,58,...,66},
+  xlabel={Throughput speed-up vs.\ same-device FP32 baseline},
+  ylabel={Overall F1 (\%)},
+  legend style={at={(rel axis cs:0.99,0.03)}, anchor=south east},
+  legend columns=1,
+]
+% baseline F1 reference
+\addplot[cInk2, line width=0.5pt, densely dashed, forget plot] coordinates {(0.6,64.50) (6.0,64.50)};
+\node[dnote, anchor=south east] at (axis cs:5.95,64.55) {FP32 baseline F1};
+% CPU-measured configurations: filled circles
+\addplot[only marks, mark=*, mark size=2.6pt, mark options={fill=cInk, draw=white, line width=0.5pt}]
+  coordinates {(1.00,64.50) (1.62,57.72) (5.49,62.61)};
+\addlegendentry{CPU throughput}
+% GPU-measured configuration: open squares
+\addplot[only marks, mark=square, mark size=2.3pt, mark options={draw=cInk, line width=0.8pt}]
+  coordinates {(1.0006,63.89)};
+\addlegendentry{GPU throughput}
+% direct labels
+\node[dlabel, anchor=south west, align=left] at (axis cs:1.08,64.62) {\textbf{FP32 baseline}\\{\color{cInk2}253.2\,MB}};
+\node[dlabel, anchor=north west, align=left] at (axis cs:1.08,63.80) {\textbf{PTUP}\\{\color{cInk2}253.2\,MB, 12.8\% zeros}};
+\node[dlabel, anchor=west, align=left] at (axis cs:1.73,57.72) {\textbf{PTQ}\\{\color{cInk2}131.7\,MB}};
+\node[dlabel, anchor=north east, align=right] at (axis cs:5.40,62.45) {\textbf{QAT}\\{\color{cInk2}131.7\,MB, +3 epochs}};
+\end{axis}
+\end{tikzpicture}

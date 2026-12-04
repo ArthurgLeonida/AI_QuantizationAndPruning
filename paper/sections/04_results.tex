@@ -1,0 +1,109 @@
+\section{Results}
+\label{sec:results}
+
+We first look at how the baseline evolved during fine-tuning (\cref{sec:res-dynamics}), then compare the accuracy (\cref{sec:res-accuracy}) and efficiency (\cref{sec:res-efficiency}) of the compressed models, and finally check how sensitive the conclusions are to a change in post-processing (\cref{sec:res-robustness}). \Cref{tab:results} collects every measured value.
+
+\begin{figure*}[t]
+  \centering
+  \input{figures/training_dynamics}
+  \caption{Fine-tuning dynamics of the baseline, from the logged trainer state. (a)~Training loss keeps falling, but validation loss is lowest after the first epoch and then rises steadily. (b)~F1 at the fixed margin $\tau$ rises from 50.9\% to 64.5\% (so the last epoch is selected) because the model moves from abstaining on almost every question to answering most of them: answerable F1 rises from 4.3\% to 65.0\% while unanswerable F1 falls from 97.4\% to 64.0\%. The oracle-threshold F1 is flat after epoch~7. The dotted curve is a separate, earlier 3-epoch run with a faster learning-rate decay.}
+  \label{fig:dynamics}
+\end{figure*}
+
+% -----------------------------------------------------------------------------
+\subsection{Fine-tuning Dynamics}
+\label{sec:res-dynamics}
+
+Training loss falls from 2.85 over the first 500 steps to about 0.13 at the end of training (\cref{fig:dynamics}a). Validation loss behaves very differently. It is lowest after the first epoch (1.34) and then increases at every epoch, to 3.27 after epoch~10. Over the same epochs, F1 at the operating margin rises from 50.91\% to 64.50\% (\cref{fig:dynamics}b), so the selection rule keeps the final epoch.
+
+Splitting F1 by question type shows where this gain comes from. After one epoch the model abstains on nearly every question: unanswerable F1 is 97.41\% and answerable F1 only 4.28\%. As training continues, answerable F1 climbs to 65.03\% while unanswerable F1 falls to 63.97\%. The oracle F1, which does not depend on the choice of $\tau$, improves until epoch~7 (64.56\%). It then stays within a 0.10-point band, while the evaluator's best null-score threshold falls from about 9 to 1.82. Rising validation loss, flat oracle F1 and a steadily moving operating point together suggest that the late epochs mostly make the predictions more confident, and shift the balance between answering and abstaining, rather than improve how well the model separates the two kinds of question. Rising likelihood loss alongside stable or improving accuracy is a typical sign of over-confidence~\cite{guo2017calibration}.
+
+A separate, earlier 3-epoch run used a faster learning-rate decay and was evaluated before $\tau$ was fixed. It reached 53.01\% F1 at its own operating point but an oracle F1 of 69.52\%, the dotted curve in \cref{fig:dynamics}b. By this threshold-independent measure, the longer schedule was not better. Since the two runs were scored with different post-processing settings, this comparison is only indicative. As in the original experiments, the 10-epoch checkpoint remains the reference for all compression results.
+
+% -----------------------------------------------------------------------------
+\subsection{Accuracy of the Compressed Models}
+\label{sec:res-accuracy}
+
+\begin{table}[t]
+  \centering
+  \caption{Main Results on the SQuAD~2.0 Development Set}
+  \label{tab:results}
+  \footnotesize
+  \setlength{\tabcolsep}{3.6pt}
+  \renewcommand{\arraystretch}{1.1}
+  \begin{tabular}{@{}l rrrr@{}}
+    \toprule
+    & \textbf{FP32} & \textbf{PTQ} & \textbf{QAT}$^{\dagger}$ & \textbf{PTUP} \\
+    \midrule
+    \multicolumn{5}{@{}l}{\textit{Model}} \\
+    \quad Linear-layer weights & FP32 & INT8 dyn. & INT8 stat. & FP32 \\
+    \quad Zero weights (\%)       & 0    & 0    & 0    & 12.81 \\
+    \quad Extra training          & ---  & ---  & 3 ep. & --- \\
+    \midrule
+    \multicolumn{5}{@{}l}{\textit{Efficiency}} \\
+    \quad Size (MB)               & 253.17 & \textbf{131.72} & \textbf{131.72} & 253.17 \\
+    \quad CPU samples/s           & 6.31  & 10.25 & \textbf{34.62} & --- \\
+    \quad GPU samples/s           & 67.90 & ---   & ---   & 67.94 \\
+    \quad Speed-up, same device   & 1.00$\times$ & 1.62$\times$ & \textbf{5.49$\times$} & 1.00$\times$ \\
+    \midrule
+    \multicolumn{5}{@{}l}{\textit{Accuracy (\%) at margin $\tau = 15.03$}} \\
+    \quad F1, overall             & \textbf{64.50} & 57.72 & 62.61 & 63.89 \\
+    \quad EM, overall             & \textbf{60.49} & 52.24 & 60.01 & 59.65 \\
+    \quad F1, \HasAns{}           & 65.03 & 67.31 & 44.41 & \textbf{68.43} \\
+    \quad EM, \HasAns{}           & 57.00 & 56.34 & 39.19 & \textbf{59.94} \\
+    \quad F1 $=$ EM, \NoAns{}     & 63.97 & 48.16 & \textbf{80.77} & 59.36 \\
+    \midrule
+    \multicolumn{5}{@{}l}{\textit{Diagnostics (not held out)}} \\
+    \quad Oracle-threshold F1     & \textbf{64.58} & 59.32 & n/a & 64.12 \\
+    \quad Validation loss         & \textbf{3.27}  & 3.43  & n/a & 3.40 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{3pt}
+  \begin{minipage}{\columnwidth}
+    \scriptsize
+    Bold marks the best value in each row. Speed-up is relative to the FP32 model on the same device: CPU for PTQ and QAT, GPU for PTUP. MB $= 2^{20}$ bytes. \HasAns{}: 5{,}928 answerable questions; \NoAns{}: 5{,}945 unanswerable questions, for which F1 and EM coincide.\\
+    $^{\dagger}$Transcribed from the run summary. The QAT logs and checkpoint were not kept, and QAT was scored with the later post-processing variant described in \cref{sec:res-robustness}.
+  \end{minipage}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \input{figures/delta_f1}
+  \caption{Change in F1 with respect to the FP32 baseline, by question type. Small changes in overall F1 hide large changes in opposite directions: PTQ and PTUP answer more often (better on answerable, worse on unanswerable questions), while QAT abstains more.}
+  \label{fig:delta}
+\end{figure}
+
+The FP32 baseline keeps the best overall scores (64.50\% F1 and 60.49\% EM; \cref{tab:results}). Pruning comes closest ($-0.61$ F1 points), then QAT ($-1.89$), then PTQ ($-6.78$).
+
+\Cref{fig:delta} shows that each of these overall changes is the net result of much larger changes on the two question types. PTQ \emph{gains} 2.28 points on answerable questions but loses 15.81 on unanswerable ones. PTUP follows the same pattern with smaller magnitudes ($+3.40$ and $-4.61$). Both compressed models therefore answer more often than the baseline. QAT moves the other way: it gains 16.80 points on unanswerable questions and loses 20.62 on answerable ones. This is the largest change on either question type for any method, even though QAT has the second-smallest overall drop. The two question types are almost equally frequent in the development set (5{,}928 against 5{,}945), so overall F1 is close to the mean of the two subset scores, and opposite shifts largely cancel.
+
+The oracle threshold separates these operating-point effects from changes in the model's underlying ability to tell answerable and unanswerable questions apart. Re-tuning the threshold recovers about 1.6 of PTQ's 6.78-point loss (oracle F1 59.32\% against 57.72\%). The remaining 5.26 points relative to the baseline's oracle F1 (64.58\%) are therefore a real loss in discrimination or span accuracy. For PTUP the oracle gap to the baseline is only 0.46 points. Validation loss confirms this ranking: it is 3.27 for FP32, 3.40 for PTUP and 3.43 for PTQ.
+
+% -----------------------------------------------------------------------------
+\subsection{Size and Throughput}
+\label{sec:res-efficiency}
+
+\begin{figure}[t]
+  \centering
+  \input{figures/size_breakdown}
+  \caption{Composition of the serialized checkpoints (MB). Quantizing every Linear layer shrinks that part of the model from 162.3 to 40.8\,MB, but the FP32 embedding tables (90.9\,MB) remain and make up 69\% of the quantized checkpoint, so the total shrinks by 48\% rather than 75\%. The dashed bar is an arithmetic estimate for INT8 embeddings, not a measurement. Pruning leaves the dense file unchanged.}
+  \label{fig:size}
+\end{figure}
+
+\runin{Size}PTQ and QAT both reduce the checkpoint from 253.17 to 131.72\,MB ($-47.97\%$). They quantize the same set of tensors, namely every Linear layer, so their identical sizes are expected. The reduction is far from the $4\times$ that INT8 storage could give, because neither method quantizes the word and position embedding tables. These hold 23.83\,M parameters, 36\% of the model, and at 90.92\,MB they account for 69\% of the quantized checkpoint (\cref{fig:size}). Quantizing them as well would bring the model to roughly 63\,MB. The pruned model is exactly as large as the baseline, because the dense \code{safetensors} format stores the zeros explicitly.
+
+\runin{Throughput}On the CPU, PTQ raises throughput from 6.31 to 10.25 samples/s ($1.62\times$). QAT reaches 34.62 samples/s ($5.49\times$), the highest of the CPU configurations. On the GPU, the pruned model processes 67.94 samples/s against 67.90 for the baseline, a 0.06\% difference that is not meaningful: dense GPU kernels multiply zeros at full cost. \Cref{fig:tradeoff} places the four models in the accuracy--speed plane. Among the CPU configurations QAT offers the best trade-off, while PTUP sits next to the baseline on both axes.
+
+\begin{figure}[t]
+  \centering
+  \input{figures/tradeoff}
+  \caption{Accuracy against speed. The horizontal axis gives the speed-up over the FP32 baseline on the same device. Filled markers are CPU measurements, the open marker a GPU measurement. Labels give the checkpoint size.}
+  \label{fig:tradeoff}
+\end{figure}
+
+% -----------------------------------------------------------------------------
+\subsection{Robustness to the Post-processing Variant}
+\label{sec:res-robustness}
+
+Three days after the main experiments, the code was changed to aggregate the null score over windows with the maximum instead of the minimum used in \cref{eq:decision}. The QAT run was evaluated with this later variant. To make sure this does not affect the comparison, the FP32, PTQ and PTUP models were re-evaluated with it. Overall F1 changed by at most 0.06 points (to 64.45\%, 57.71\% and 63.84\%), and subset F1 by at most 0.26 points. These differences are about two orders of magnitude smaller than the shifts in \cref{fig:delta}. The change can only matter for the 96 development questions (0.8\%) whose context needs two windows.

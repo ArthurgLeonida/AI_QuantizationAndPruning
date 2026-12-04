@@ -1,0 +1,73 @@
+% Fig. 1 - experimental pipeline (full text width, ~18 cm).
+\begin{tikzpicture}[
+  font=\sffamily\sansmath\footnotesize,
+  >={Stealth[length=4.5pt, width=3.5pt]},
+  stage/.style={draw=cBoxEdge, fill=cBoxFill, rounded corners=2.5pt, line width=0.5pt,
+                align=center, inner sep=3pt, text width=2.45cm, minimum height=1.2cm},
+  method/.style={draw=cBoxEdge, fill=white, rounded corners=2.5pt, line width=0.5pt,
+                 align=left, inner sep=4pt, text width=4.1cm, minimum height=1.12cm},
+  pivot/.style={draw=cSlate, fill=cSlate, text=white, rounded corners=2.5pt,
+                align=center, inner sep=3pt, minimum height=1.2cm, text width=2.05cm},
+  sub/.style={font=\sffamily\sansmath\scriptsize, text=cInk2},
+  head/.style={font=\sffamily\sansmath\scriptsize\bfseries, text=cInk2, anchor=south},
+  flow/.style={->, draw=cInk2, line width=0.6pt},
+  wire/.style={draw=cInk2, line width=0.6pt},
+  badge/.style={rounded corners=1.5pt, font=\sffamily\sansmath\tiny\bfseries,
+                inner sep=1.6pt, line width=0.45pt, draw=cAccent},
+  post/.style={badge, fill=white, text=cAccent},
+  train/.style={badge, fill=cAccent, text=white},
+]
+\newcommand{\detail}[1]{\\[-1pt]{\scriptsize\color{cInk2}#1}}
+
+% ---- 1. Data -------------------------------------------------------------
+\node[stage] (squad) at (0, 1.0)
+  {\textbf{SQuAD v2.0}\detail{130{,}319 train\\[-2pt]11{,}873 dev questions}};
+\node[stage] (prep) at (0, -1.0)
+  {\textbf{Pre-processing}\detail{512-token windows\\[-2pt]128-token overlap\\[-2pt]span $\rightarrow$ token labels}};
+\draw[flow] (squad) -- (prep);
+
+% ---- 2. Model ------------------------------------------------------------
+\node[stage] (plm) at (3.25, 1.0)
+  {\textbf{DistilBERT}\detail{6 layers, uncased\\[-2pt]66.4M parameters}};
+\node[stage] (ft) at (3.25, -1.0)
+  {\textbf{Fine-tuning}\detail{10 epochs, AdamW\\[-2pt]lr $2{\times}10^{-5}$, FP16}};
+\draw[flow] (prep) -- (ft);
+\draw[flow] (plm) -- (ft);
+
+\node[pivot] (base) at (6.35, 0)
+  {\textbf{FP32 baseline}\\[-1pt]{\scriptsize 253.2\,MB}};
+\draw[flow] (ft.east) -- ++(0.3,0) |- (base.west);
+
+% ---- 3. Compression ------------------------------------------------------
+\node[method] (ptq) at (10.25, 1.38)
+  {\textbf{PTQ}\enspace{\color{cInk2}dynamic quantization}\detail{Linear weights $\rightarrow$ INT8; activation\\[-2pt]scales computed at run time}};
+\node[method] (qat) at (10.25, 0)
+  {\textbf{QAT}\enspace{\color{cInk2}quantization-aware training}\detail{simulated INT8 weights + activations\\[-2pt]in fine-tuning, then convert to INT8}};
+\node[method] (ptup) at (10.25, -1.38)
+  {\textbf{PTUP}\enspace{\color{cInk2}unstructured pruning}\detail{zero the 20\% smallest-magnitude\\[-2pt]weights of every Linear layer}};
+\node[post]  at ([xshift=-0.8cm]ptq.north east)  {no retraining};
+\node[train] at ([xshift=-0.8cm]qat.north east)  {+3 training epochs};
+\node[post]  at ([xshift=-0.8cm]ptup.north east) {no retraining};
+
+\coordinate (fan) at ($(base.east)+(0.3,0)$);
+\draw[wire] (base.east) -- (fan);
+\foreach \m in {ptq, qat, ptup} { \draw[flow] (fan) |- (\m.west); }
+
+% ---- 4. Evaluation -------------------------------------------------------
+\node[stage, text width=3.2cm, align=left] (acc) at (14.95, 0.72)
+  {\textbf{Accuracy}\enspace{\scriptsize\color{cInk2}dev set}\detail{F1 and EM: overall,\\[-2pt]answerable, unanswerable}};
+\node[stage, text width=3.2cm, align=left] (eff) at (14.95, -0.72)
+  {\textbf{Efficiency}\detail{serialized size; throughput vs.\\[-2pt]FP32 on the same device}};
+\coordinate (gather) at (12.82, 0);
+\foreach \m in {ptq, qat, ptup} { \draw[wire] (\m.east) -| (gather); }
+\draw[flow] (gather) |- (acc.west);
+\draw[flow] (gather) |- (eff.west);
+
+% Reference path: the unmodified baseline is evaluated alongside the others.
+\draw[wire, densely dotted] (base.north) |- (12.82, 2.38) -- (gather);
+\node[sub, anchor=south] at (9.6, 2.38) {unchanged FP32 model evaluated as reference};
+
+% ---- Column headers ------------------------------------------------------
+\foreach \x/\t in {0/{1\enspace DATA}, 3.25/{2\enspace MODEL}, 10.25/{3\enspace COMPRESSION}, 14.95/{4\enspace EVALUATION}}
+  { \node[head] at (\x, 2.95) {\t}; }
+\end{tikzpicture}

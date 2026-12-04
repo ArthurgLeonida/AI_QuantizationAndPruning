@@ -1,0 +1,26 @@
+\section{Background and Related Work}
+\label{sec:background}
+
+\subsection{Extractive QA with Unanswerable Questions}
+In extractive QA the model receives a question and a context passage and predicts the start and end tokens of the answer span. BERT-style encoders~\cite{vaswani2017attention,devlin2019bert} do this with a linear head that outputs a start logit and an end logit per token. SQuAD~1.1~\cite{rajpurkar2016squad} assumes the answer is always present. SQuAD~2.0~\cite{squad2018} adds adversarially written unanswerable questions, so the model must also decide whether to abstain. The usual approach uses the \code{[CLS]} token at position~0 as a ``no answer'' span. At inference time, the score of that null span is compared with the best non-null span, and a margin $\tau$ controls how readily the model abstains (\cref{sec:method-postproc}). F1 and exact match (EM) are reported overall and separately for answerable (\HasAns) and unanswerable (\NoAns) questions.
+
+DistilBERT~\cite{sanh2019distilbert} is a 6-layer student distilled~\cite{hinton2015distilling} from BERT-base. It has 66\,M parameters and runs about 60\% faster than its teacher, which makes it a common starting point for further compression.
+
+\subsection{Quantization}
+Uniform affine quantization maps a real tensor $x$ to $b$-bit integers using a scale $s$ and a zero point $z$~\cite{jacob2018quantization,krishnamoorthi2018quantizing}:
+\begin{equation}
+  q = \operatorname{clamp}\!\left(\left\lfloor x/s \right\rceil + z,\; q_{\min},\, q_{\max}\right),\qquad \hat{x} = s\,(q - z).
+  \label{eq:quant}
+\end{equation}
+With INT8 weights, a linear layer needs a quarter of the FP32 storage and can use integer matrix kernels. \emph{Post-training quantization} needs no retraining. In its \emph{dynamic} variant, weights are quantized once and activation scales are computed at run time for each input, which suits Transformer layers whose activation ranges vary between inputs. \emph{Quantization-aware training} (QAT) inserts ``fake quantization'' (quantize, then immediately dequantize, as in \cref{eq:quant}) into the forward pass during fine-tuning. Gradients flow through the rounding step via the straight-through estimator~\cite{bengio2013estimating}, so the weights can adapt to quantization noise before the model is converted to integer arithmetic. For BERT, 8-bit QAT has been reported to lose less than 1\% of the FP32 accuracy on GLUE and SQuAD~\cite{zafrir2019q8bert}. Lower bit widths~\cite{shen2020qbert} and integer-only inference~\cite{kim2021ibert} have also been demonstrated.
+
+\subsection{Pruning}
+Magnitude pruning sets to zero the weights with the smallest absolute values~\cite{han2016deep}. For a weight tensor $W$ and pruning ratio $p$, L1 unstructured pruning keeps the mask
+\begin{equation}
+  M_{ij} = \mathbf{1}\!\left[\,|W_{ij}| > t_p(W)\,\right],
+  \label{eq:prune}
+\end{equation}
+where $t_p(W)$ is the $p$-quantile of $|W|$. It then uses $W \odot M$. \emph{Unstructured} sparsity can be applied at fine granularity, but it reduces storage or latency only when sparse formats and kernels are used. \emph{Structured} pruning removes whole rows, attention heads or layers, so standard dense hardware benefits directly~\cite{michel2019sixteen,hoefler2021sparsity}. For BERT, 30--40\% of the weights can be pruned during pre-training without hurting transfer~\cite{gordon2020compressing}. Movement pruning reaches high sparsity during fine-tuning~\cite{sanh2020movement}. The lottery ticket hypothesis~\cite{frankle2019lottery} argues that sparse, trainable subnetworks exist inside dense networks.
+
+\subsection{Scope of This Study}
+Most of the work above reports aggregate task metrics. We use simple, widely available PyTorch implementations of each method without task-specific tuning. Our focus is on how each method changes the model's behaviour on answerable and unanswerable questions and on where the efficiency gains come from, rather than on reaching state-of-the-art compression ratios.

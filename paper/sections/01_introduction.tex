@@ -1,0 +1,15 @@
+\section{Introduction}
+\label{sec:intro}
+
+\IEEEPARstart{T}{ransformer} encoders such as BERT~\cite{devlin2019bert} set the state of the art in extractive question answering (QA), but their size and inference cost make deployment on CPUs, edge devices and latency-bound services difficult. Knowledge distillation already gives a smaller model: DistilBERT~\cite{sanh2019distilbert} keeps most of BERT's accuracy with 40\% fewer parameters. Quantization and pruning can reduce the footprint further. Quantization stores and computes with low-precision integers instead of 32-bit floats~\cite{jacob2018quantization,gholami2021survey}. Pruning removes weights that contribute little to the output~\cite{han2016deep,hoefler2021sparsity}.
+
+Compression is usually judged by a single headline metric. SQuAD~2.0~\cite{squad2018} complicates this, because half of its development questions have no answer in the passage and the model must learn to abstain. A compressed model can keep the same aggregate F1 while answering much more or much less often, which changes its behaviour for users. Compression is also known to affect some subsets of the data much more than others~\cite{hooker2019forget}.
+
+This paper compares three compression strategies applied to the same fine-tuned DistilBERT checkpoint: post-training dynamic quantization (PTQ), quantization-aware training (QAT) and post-training unstructured pruning (PTUP). We report accuracy on answerable and unanswerable questions separately, together with serialized size and throughput on the same device. Our contributions are:
+\begin{itemize}
+  \item a like-for-like comparison of PTQ, QAT and PTUP on one SQuAD~2.0 DistilBERT checkpoint, covering accuracy by question type, checkpoint size and throughput (\cref{sec:results});
+  \item evidence that the three methods change the model's abstention behaviour in different directions, so that their aggregate F1 differences understate how much the models changed (\cref{sec:res-accuracy,sec:disc-abstention});
+  \item an analysis of the logged fine-tuning curves, showing that validation loss and fixed-margin F1 move in opposite directions and that the later epochs mainly move the answer/abstain operating point (\cref{sec:res-dynamics});
+  \item a breakdown of where the size savings come from, which explains why INT8 quantization reduces the checkpoint by 48\% rather than 75\% and why 20\% pruning appears as 12.8\% global sparsity (\cref{sec:res-efficiency}).
+\end{itemize}
+The full pipeline, built on PyTorch~\cite{paszke2019pytorch} and the Hugging Face \code{transformers}~\cite{wolf2020transformers} and \code{datasets}~\cite{lhoest2021datasets} libraries, is publicly available.\footnote{\url{https://github.com/ArthurgLeonida/AI_QuantizationAndPruning}}

@@ -1,12 +1,23 @@
 # Evaluating the Impact of Quantization and Pruning on DistilBERT for Question Answering
 
-This project investigates the application and impact of model optimization techniques, specifically **Post-Training Dynamic Quantization (PTQ)** and **Post-Training Unstructured Pruning (PTUP)**, on a DistilBERT model. The model is fine-tuned for Question Answering (QA) on the SQuAD v2.0 dataset, with a focus on understanding the trade-offs between model performance, size, and inference speed.
+This project investigates the application and impact of model optimization techniques, specifically **Post-Training Dynamic Quantization (PTQ)**, **Quantization-Aware Training (QAT)** and **Post-Training Unstructured Pruning (PTUP)**, on a DistilBERT model. The model is fine-tuned for Question Answering (QA) on the SQuAD v2.0 dataset, with a focus on understanding the trade-offs between model performance, size, and inference speed.
 
 ## Project Paper
 
 You can find the detailed paper (unpublished) discussing the methodology, experiments, and results of this project here:
 
-[**Download the Paper (PDF)**](https://github.com/ArthurgLeonida/AI_QuantizationAndPruning/releases/download/v4.0/QuantizationAndPruning_Paper.pdf).
+[**Read the Paper (PDF)**](paper/QuantizationAndPruning_Paper.pdf)
+
+The paper was revised in December 2026 with redrawn figures, a reorganized structure, and a per-question-type analysis (answerable vs. unanswerable) of each compression method. Earlier versions remain available on the [Releases](https://github.com/ArthurgLeonida/AI_QuantizationAndPruning/releases) page.
+
+### Building the paper
+
+The LaTeX sources are in [`paper/`](paper/): `main.tex`, one file per section in `paper/sections/`, and every figure drawn in TikZ/PGFPlots in `paper/figures/`. The training curves are plotted from CSV files in `paper/figures/data/`, exported from the logged trainer state by `paper/scripts/export_training_logs.py`. To compile:
+
+```bash
+cd paper
+latexmk -pdf main.tex
+```
 
 ## Features
 
@@ -14,6 +25,7 @@ You can find the detailed paper (unpublished) discussing the methodology, experi
 * **Modular Code Structure:** Project is organized into distinct modules (`src/`, `config.py`) for clarity, maintainability, and reusability.
 * **Baseline Model Training & Evaluation:** Fine-tunes a DistilBERT baseline model on SQuAD v2.0 using `transformers.Trainer`, providing comprehensive evaluation metrics (F1, EM, HasAns/NoAns breakdown).
 * **Post-Training Dynamic Quantization (PTQ):** Implements dynamic quantization to reduce model size and observe its impact on performance and inference speed.
+* **Quantization-Aware Training (QAT):** Fine-tunes the baseline with simulated INT8 quantization before converting it to an integer model.
 * **Post-Training Unstructured Pruning (PTUP):** Applies unstructured pruning to introduce sparsity in the model and assess its effects on performance, size, and speed.
 * **Automated Benchmarking:** Includes dedicated functions for precise measurement of model size and inference speed.
 
