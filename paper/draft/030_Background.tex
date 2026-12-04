@@ -1,0 +1,35 @@
+\section{Background and Related Work}
+\label{sec:backg}
+
+\subsection{Transformer Models for Question Answering}
+Transformer models, such as BERT \cite{devlin2019bert} and DistilBERT \cite{sanh2019distilbert}, are state-of-the-art for Question Answering by effectively capturing long-range dependencies. For QA, these models are fine-tuned to identify answer spans (start and end tokens) within a given context. Despite their high performance, their deep and complex architectures demand substantial computational resources during training and inference.
+
+\subsection{Model Optimization Techniques}
+The high computational cost and memory footprint of large Transformer models necessitate optimization. Two primary techniques are explored:
+
+\subsubsection{Quantization}
+Quantization reduces the numerical precision of model weights and activations (e.g., from FP32 to INT8), thereby decreasing model size and accelerating computations. Common strategies include Post-Training Quantization (PTQ), applied after full training, and Quantization-Aware Training (QAT), which simulates quantization during fine-tuning for potentially higher accuracy. Quantization primarily aims to reduce memory footprint and improve inference speed for efficient deployment.
+
+\subsubsection{Pruning}
+Pruning reduces network complexity by eliminating redundant parameters or connections. Methods include Unstructured Pruning, which removes individual weights resulting in sparse matrices, and Structured Pruning, which removes entire blocks (e.g., neurons or channels) for direct hardware acceleration. Pruning often requires iterative removal and fine-tuning to recover performance. The Lottery Ticket Hypothesis \cite{frankle2019lottery} posits the existence of highly performant sparse subnetworks.
+
+\subsection{Related Work and Optimization Frameworks}
+
+Prior research has extensively explored applying quantization and pruning to Transformer models for various NLP tasks, demonstrating significant compression, often with acceptable accuracy drops.
+
+In this project, the application and deployment of these optimization techniques were primarily facilitated by PyTorch's native optimization modules (\path{torch.quantization} for model quantization and \path{torch.nn.utils.prune} for pruning). These tools were directly utilized in the implementation to modify model parameters. The overall machine learning pipeline, encompassing model management, data handling, and evaluation, was built upon the comprehensive Hugging Face ecosystem, leveraging the \path{transformers}, \path{datasets}, and \path{evaluate} libraries.
+
+\subsection{Data Preprocessing Pipeline}
+
+Efficient data preprocessing is fundamental for robust machine learning projects, especially with large datasets and complex Transformer models. For Question Answering, this involves tokenization to convert raw text into numerical inputs. In this project, an optimized data pipeline, leveraging Hugging Face's \path{datasets} and \path{transformers} libraries, was utilized to streamline experimental workflows. This pipeline integrates:
+
+\begin{itemize}
+    \item\textbf{Batched Tokenization:} Enhances throughput by processing multiple examples simultaneously, reducing overall preprocessing time.
+
+    \item\textbf{Multiprocessing:} Utilizes multiple CPU cores to parallelize tokenization, accelerating initial data preparation.
+
+    \item\textbf{Local Persistence and Caching:} Ensures local storage of both the tokenizer (from Hugging Face Hub) and the entire tokenized dataset.
+\end{itemize}
+
+
+

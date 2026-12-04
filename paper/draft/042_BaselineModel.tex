@@ -1,0 +1,60 @@
+\subsection{Baseline Model Setup}
+
+To establish a benchmark for comparison, a baseline DistilBERT \cite{sanh2019distilbert} model was fine-tuned on the preprocessed SQuAD dataset \cite{squad2018}.
+
+\subsubsection{Model Selection}
+
+The DistilBERT model from the Hugging Face transformers library was selected as the baseline. This model is a distilled version of BERT, offering a balance between performance and computational efficiency, making it a suitable candidate for optimization studies. It is initialized with pre-trained weights from \path{distilbert-base-uncased} \cite{sanh2019distilbert}.
+
+\subsubsection{Fine-tuning Strategy}
+
+The model was fine-tuned using the \path{Trainer} API provided by Hugging Face, which employs the AdamW optimizer by default. Key hyperparameters for fine-tuning include the learning rate, batch size, weight decay, and number of epochs. The training objective is to minimize the standard QA loss, typically computed as the cross-entropy loss over the predicted start and end token logits.
+
+The loss function is computed within its \path{forward} method \cite{distilbert_qa_model}. It involves minimizing the difference between predicted logits and true answer positions.
+
+Let:
+\begin{itemize}
+    \item $S_{\text{logits}}$ be the predicted scores for all possible start positions.
+    \item $E_{\text{logits}}$ be the predicted scores for all possible end positions.
+    \item $S_{\text{pos}}$ be the ground truth start token indices.
+    \item $E_{\text{pos}}$ be the ground truth end token indices.
+    \item $\text{CE}$ denote the \path{torch.nn.CrossEntropyLoss} function.
+    \item $\text{ignore\_index}$ be the index for labels that should be ignored in the loss calculation (e.g., if a true position falls outside the model's input range).
+\end{itemize}
+
+The individual losses for start and end positions are calculated as follows:
+
+\begin{equation}
+    L_{\text{start}} = \text{CE}(S_{\text{logits}}, S_{\text{pos}}, \text{ignore\_index})
+    \label{eq:loss_start}
+\end{equation}
+
+\begin{equation}
+    L_{\text{end}} = \text{CE}(E_{\text{logits}}, E_{\text{pos}}, \text{ignore\_index})
+    \label{eq:loss_end}
+\end{equation}
+
+The total loss is then the average of these two losses:
+
+\begin{equation}
+    L_{\text{total}} = \frac{L_{\text{start}} + L_{\text{end}}}{2}
+    \label{eq:total_loss}
+\end{equation}
+
+These equations, specifically the Cross-Entropy Loss for span prediction, are standard in Question Answering tasks.
+
+
+\subsubsection{Baseline Performance Metrics}
+
+The performance of the baseline (unoptimized) model was reported using standard Question Answering metrics, specifically those employed for SQuAD v2.0 \cite{hfsquadv2metric}. This version of the dataset introduces unanswerable questions, necessitating a nuanced evaluation approach.
+
+\begin{itemize}
+    \item \textbf{F1-score:} The harmonic mean of precision and recall, measuring the overlap between the predicted and true answer spans. For SQuAD v2.0, F1-score is computed separately for questions that \textbf{Have an Answer (HasAns)} and those that \textbf{Have No Answer (NoAns)}.
+    \item \textbf{Exact Match (EM):} A binary metric indicating whether the predicted answer span precisely matches the true answer span. Similar to F1, EM is also evaluated separately for \textbf{HasAns} and \textbf{NoAns} questions. For \textbf{NoAns} questions, a correct prediction is an empty string, leading to EM=1 and F1=1.
+\end{itemize}
+
+Beyond these direct metrics, the evaluation for SQuAD v2.0 \cite{squad2018} also involves determining an optimal \textbf{no answer threshold}. This threshold controls the decision between an answer span and an empty prediction. Its direction depends on the score convention, which must be recorded with the evaluator. Tuning this threshold is crucial for balancing the trade-off between high performance on answerable questions and accurate identification of unanswerable questions. 
+
+The \path{eval_best_f1} and \path{eval_best_f1_thresh} outputs identify the best F1 and threshold on the evaluated split. These are distinct from the F1 measured at the reported operating threshold and should not be treated as held-out performance after tuning.
+
+These detailed metrics, including the breakdown for answerable and unanswerable questions, and the analysis of the no answer threshold, serve as the reference points against which the performance of optimized models will be compared.

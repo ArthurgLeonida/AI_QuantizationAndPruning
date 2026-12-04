@@ -1,0 +1,16 @@
+\begin{tikzpicture}[font=\small,
+  box/.style={draw,rounded corners,align=center,text width=2.5cm,minimum height=0.9cm},
+  flow/.style={->,thick}]
+  \node[box] (data) at (0,0) {SQuAD v2.0\\Tokenization and\\label alignment};
+  \node[box] (base) at (3.3,0) {Pretrained DistilBERT\\Fine-tuning\\Baseline checkpoint};
+  \node[box] (fp) at (6.6,2.1) {Full precision\\Reference};
+  \node[box] (ptq) at (6.6,0.7) {PTQ\\Dynamic INT8};
+  \node[box] (qat) at (6.6,-0.7) {QAT\\Training and conversion};
+  \node[box] (prune) at (6.6,-2.1) {PTUP\\Unstructured pruning};
+  \node[box] (eval) at (10.4,0) {Compare F1/EM,\\serialized size and\\device-specific throughput};
+  \draw[flow] (data) -- (base);
+  \foreach \method in {fp,ptq,qat,prune} {
+    \draw[flow] (base.east) -- (\method.west);
+    \draw[flow] (\method.east) -- (eval.west);
+  }
+\end{tikzpicture}

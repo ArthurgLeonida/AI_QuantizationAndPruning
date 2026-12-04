@@ -1,0 +1,15 @@
+\subsection{Optimization Strategies}
+
+The study compares Post-Training Dynamic Quantization (PTQ), Post-Training Unstructured Pruning (PTUP), and Quantization-Aware Training (QAT). PTQ and PTUP modify the fine-tuned baseline without additional training; QAT includes a further training phase.
+
+\subsubsection{Quantization Techniques}
+Quantization reduces numerical precision to decrease model size and potentially accelerate inference. The two approaches reported here differ in whether training accounts for quantization noise.
+
+\subsubsection*{Post-Training Dynamic Quantization (PTQ)}
+PTQ was applied to the fine-tuned baseline, targeting \path{torch.nn.Linear} layers for INT8 weight quantization. Activations are quantized dynamically during inference. Standard linear modules are replaced with dynamically quantized counterparts.
+
+\subsubsection*{Quantization-Aware Training (QAT)}
+QAT introduces simulated quantization during additional training so that weights can adapt before conversion to a quantized model. It is therefore not a post-training-only transformation. The reported QAT results improve overall F1 relative to PTQ but do not preserve answerable-question performance. The supplied snapshots do not identify the QAT backend, layer coverage, training schedule or conversion configuration; those details cannot be reconstructed from the aggregate measurements alone.
+
+\subsubsection{Post-Training Unstructured Pruning (PTUP)}
+The reported L1 unstructured pruning experiment zeros selected weights after fine-tuning. Its configured pruning amount is 0.2, whereas measured model sparsity is 12.81\%; a pruning fraction for selected tensors is not the same quantity as whole-model sparsity. The exact tensor selection and sparsity denominator should be retained in future experiment records. The reported serialized size remains 253.17 MB because the checkpoint is saved densely. Zero weights alone do not establish a reduction in execution time.

@@ -1,0 +1,15 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+This study compared PTQ, PTUP and QAT for DistilBERT question answering on SQuAD v2.0. Against the ten-epoch baseline, PTQ reduced serialized size by 47.97\% and increased reported CPU throughput by 1.62$\times$, with a 6.78-point drop in overall F1. QAT had the same reported size and increased CPU throughput by 5.49$\times$, with a smaller 1.89-point overall F1 drop. However, its 20.62-point loss on answerable questions prevents describing it as uniformly more accurate. PTUP preserved overall F1 more closely (a 0.61-point drop), but did not reduce dense file size or demonstrate meaningful GPU acceleration.
+
+The baseline retained the highest overall F1 and EM among these four configurations. QAT had the highest reported throughput among the measured CPU configurations, while performance on answerable and unanswerable questions changed in opposing directions. These observations support deployment-specific comparisons, not a universal ranking or an independently verified latency guarantee.
+
+\subsection*{Future Work}
+\label{sec:future_work}
+\begin{itemize}
+    \item Retain per-example evaluations, reconcile aggregate and subset scores, and select abstention thresholds on a separate calibration split.
+    \item Record QAT configuration and compare against a full-precision control with the same additional training budget.
+    \item Repeat timing with recorded hardware, backend, batch size, sequence length, thread count and warm-up settings; report uncertainty.
+    \item Evaluate structured pruning, compatible sparse execution and specialized inference runtimes rather than assuming that zero weights accelerate dense computation.
+\end{itemize}

@@ -1,0 +1,10 @@
+\section{Discussion}
+\label{disc}
+
+PTQ reduced serialized size from 253.17 to 131.72 MB and increased reported CPU throughput by 1.62$\times$, but overall F1 fell by 6.78 percentage points. QAT had the same reported size and 5.49$\times$ the baseline CPU throughput. Its overall F1 was 4.89 points above PTQ and 1.89 points below the baseline.
+
+The aggregate QAT score hides a redistribution of errors: answerable-question F1 fell by 20.62 points, while unanswerable-question F1 rose by 16.81 points relative to the baseline. This is consistent with a change in abstention behaviour, but the table alone does not identify its cause. Comparisons should use an explicit threshold-selection protocol and report both subsets.
+
+PTUP retained a 253.17 MB dense checkpoint despite 12.81\% reported sparsity. GPU throughput changed from 67.90 to 67.94 samples/second, a difference of only 0.06\%; no meaningful acceleration is established. CPU quantization ratios cannot be compared directly with GPU pruning measurements to rank methods across devices.
+
+Missing timing uncertainty and incomplete QAT configuration limit interpretation. The ten-epoch checkpoint is the reference used for these comparisons, not an established optimal checkpoint: the reported best-threshold F1 was higher after three epochs. Additional training, threshold tuning and quantization effects require separate controls before attributing changes to one technique.

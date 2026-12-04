@@ -1,0 +1,7 @@
+\subsection{Evaluation Metrics and Reporting Limits}
+
+Efficiency is reported as serialized model size (MB) and inference throughput (samples per second). CPU quantization measurements are compared with the CPU baseline, and GPU pruning with the GPU baseline. These ratios measure throughput, not single-request latency.
+
+The available evidence consists of result tables and saved summary screenshots, not raw predictions or repeated timing trials. Exact hardware, timing batch size, sequence-length distribution, thread settings, warm-up, software versions and QAT configuration are not recoverable from these summaries. Confidence intervals and statistical significance cannot be inferred from these point estimates.
+
+Relative changes are calculated from the displayed values as $100(b/a-1)$. Differences between F1/EM percentages are reported separately in percentage points. Bold table entries mark the numerically preferable value within each comparison, not statistical significance; throughput differences of 0.06\% are left unhighlighted.
